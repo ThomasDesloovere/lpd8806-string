@@ -17,10 +17,10 @@ It runs on either a **LOLIN S2 Mini (ESP32-S2)** or a **WEMOS/LOLIN D1 mini
 
 > **Status:** both board configs validate and compile with **ESPHome 2026.12.2**
 > (S2 Mini on ESP-IDF, D1 mini on ESP8266 Arduino), including an end-to-end
-> build that pulls the custom driver from the private GitHub repo. **Not yet run
+> build that pulls the custom driver from the public GitHub repo. **Not yet run
 > on physical hardware** in this repo. See [Verification](#verification).
 >
-> **GitHub repo (private):** `ThomasDesloovere/lpd8806-string`. ESPHome pulls
+> **GitHub repo (public):** `ThomasDesloovere/lpd8806-string`. ESPHome pulls
 > the custom `lpd8806_hex` driver from it on every build — see
 > [Build from GitHub](#build-from-github-default).
 >
@@ -66,14 +66,25 @@ external component that uses ESPHome’s SPI bus (ESP-IDF or Arduino).
    100 nF per LPD8806. No resistors or transistors are needed for direct drive
    at 18 mA/channel.
 
-**The firmware is where the work was**, because stock ESPHome addressable lights
-only support four channels per pixel (RGBW) and cannot drive 6 bytes per
-LPD8806 with full colour semantics. That is solved once in the local
-`lpd8806_hex` component, which is pulled automatically from GitHub. After that
-your work is: edit `secrets.yaml`, pick the board YAML, flash. The only
-hardware-dependent unknowns are the channel order (verify with Channel ID) and
-whether your LEDs are bare high-power dies (see the warning in
-[Power budget](#power-budget)).
+**The software build is a normal ESPHome build.** Stock ESPHome addressable
+lights only support four channels per pixel (RGBW) and cannot drive 6 bytes per
+LPD8806 with full colour semantics, so that logic lives in the local
+`lpd8806_hex` component (C++ driver + Python schema). It is pulled from GitHub
+and compiled by ESPHome automatically — there is **no separate build step, SDK,
+PlatformIO project or extra tool to install**. You edit `secrets.yaml`, pick the
+board YAML, and compile/flash. ESPHome does the rest.
+
+- **How long?** Cloning the small driver repo takes about a second. The first
+  ESP32/ESP8266 build on a new machine downloads ESPHome's toolchain (a few
+  minutes, one time only). After that, a full compile is roughly 1–2 minutes per
+  board; YAML-only changes rebuild faster.
+- **Why did it take a while to write?** The 6-channel layout (10 pixels × 6
+  channels, 4-channel ESPHome buffer + P/Y extras, 6-channel current limiter,
+  two MCU targets, diagnostics/effects, docs) was new code rather than a stock
+  ESPHome config. That work is done and pushed; your build uses it as-is.
+- **Remaining unknowns:** channel order (verify with Channel ID) and whether your
+  LEDs are bare high-power dies (see the warning in
+  [Power budget](#power-budget)).
 
 ## The hardware this targets
 
@@ -136,12 +147,11 @@ APIs and was compiled for both ESP32-S2 (ESP-IDF) and ESP8266 (Arduino).
 
 ## Build from GitHub (default)
 
-The repo is under your GitHub account as a **private repository**:
-`https://github.com/ThomasDesloovere/lpd8806-string`.
+The repo is **public**: <https://github.com/ThomasDesloovere/lpd8806-string>.
 
 [`esphome/packages/common.yaml`](esphome/packages/common.yaml) does **not** rely on
-a local copy of the driver. It tells ESPHome to clone/pull the repo and load
-`esphome/components/lpd8806_hex` from it:
+a local copy of the driver. It tells ESPHome to clone/pull the public repo and
+load `esphome/components/lpd8806_hex` from it:
 
 ```yaml
 external_components:
@@ -150,22 +160,19 @@ external_components:
       url: https://github.com/ThomasDesloovere/lpd8806-string.git
       ref: main
       path: esphome/components
-      username: !secret github_username
-      password: !secret github_token
     components: [lpd8806_hex]
     refresh: always          # fetch the latest driver code on every build
 ```
 
-Because the repo is private, ESPHome needs a **GitHub Personal Access Token
-(PAT)** with read access:
+**No GitHub account, PAT or token is needed.** ESPHome clones the public repo
+over anonymous HTTPS; `secrets.yaml` only holds your Wi-Fi credentials, fallback
+AP password and API encryption key.
 
-- **Fine-grained PAT (recommended):** GitHub → Settings → Developer settings →
-  Personal access tokens → Fine-grained tokens → Generate new token. Repository
-  access: **Only select repositories → `lpd8806-string`**. Permissions:
-  **Contents → Read-only**. Nothing else is needed.
-- **Or classic PAT:** scope `repo`.
-- Put it in `secrets.yaml` as `github_token`; `github_username` is
-  `ThomasDesloovere`. Never commit `secrets.yaml` (it is git-ignored).
+> **Software build time:** ESPHome pulls the small driver repo in about a second;
+> the first-ever ESP32 build on a machine also downloads the ESP-IDF/Arduino
+> toolchain (a few minutes, one time). After that, compiling either board takes
+> roughly 1–2 minutes, and builds that only change YAML are faster. The custom
+> driver is only ~400 lines of C++/Python and needs no separate build step.
 
 ### Option A — ESPHome Dashboard (Home Assistant add-on)
 
@@ -177,10 +184,10 @@ GitHub when you build.
      repo's `esphome/` folder),
    - `packages/common.yaml` (from `esphome/packages/common.yaml`),
    - `secrets.yaml` (copy `esphome/secrets.example.yaml`): Wi-Fi credentials,
-     `api_encryption_key`, fallback password, `github_username`, `github_token`.
+     `api_encryption_key`, fallback password.
 2. Open the board YAML in ESPHome, click **Validate**, then **Install** →
    **Wirelessly** (or plug USB for the first flash).
-3. The build log shows ESPHome cloning `https://github.com/ThomasDesloovere/lpd8806-string`
+3. The build log shows ESPHome fetching `https://github.com/ThomasDesloovere/lpd8806-string`
    and compiling `lpd8806_hex` from that checkout. With `refresh: always`, each
    build checks GitHub for the latest `main`.
 
@@ -195,7 +202,7 @@ pip install -U "esphome>=2026.12.0"
 
 cd esphome
 cp secrets.example.yaml secrets.yaml
-# edit secrets.yaml: Wi-Fi, API key, fallback password, github_username + github_token
+# edit secrets.yaml: Wi-Fi, API key, fallback password (no GitHub token needed)
 python3 -c "import base64, os; print(base64.b64encode(os.urandom(32)).decode())"  # API key
 
 # Pick the file for your board:
@@ -222,8 +229,8 @@ delete the cache if you ever need a clean re-pull.
 >     components: [lpd8806_hex]
 > ```
 > Push your driver changes to `main` before switching back to the GitHub source.
-> Builds without GitHub access will fail at the clone step; the PAT is only
-> needed for this component pull (never commit it).
+> Builds without internet access will fail at the clone step; no credentials are
+> involved (the repo is public).
 
 ### Flashing notes
 
@@ -438,9 +445,8 @@ Performed in this workspace (December 2026, ESPHome 2026.12.2):
   - Flash: **42.7 %** (445,820 / 1,044,464 bytes)
   - Static RAM: **38.9 %** (31,844 / 81,920 bytes)
 - **GitHub source pull:** both configs were rebuilt with `external_components`
-  set to `type: git` against the private repo using a GitHub token with repo
-  read access; ESPHome cloned the repo and compiled `lpd8806_hex` from that
-  checkout.
+  set to `type: git` against the public repo without credentials; ESPHome cloned
+  the repo over HTTPS and compiled `lpd8806_hex` from that checkout.
 - Generated `main.cpp` inspected: `Lpd8806HexLight(10)`,
   `set_channel_order(0,1,2,3,4,5)` (RGBWPY), 2 MHz SPI, 18 mA/channel, 1 mA idle,
   2000 mA cap, number callbacks and the custom lambda helpers all compiled.
@@ -479,10 +485,10 @@ Treat the first power-up as bring-up and follow
     ota: false       # keep the plaintext /update endpoint disabled
   ```
   It is unauthenticated HTTP on your LAN; don’t expose it to the internet.
-- **GitHub token:** `secrets.yaml` (including `github_token`) is git-ignored. If
-  the token expires or lacks repo read access, ESPHome will fail at the
-  `external_components` clone step; generate a new read-only PAT and update
-  `secrets.yaml`.
+- **Public GitHub pull:** the driver is fetched from the public repo over
+  anonymous HTTPS on each build; no token is stored in this project. If GitHub
+  is unreachable, switch `external_components` to the local `components` path
+  (see the note in `packages/common.yaml`) and rebuild.
 - **License:** MIT (see [`LICENSE`](LICENSE)).
 
 ## Sources and further reading

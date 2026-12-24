@@ -7,9 +7,8 @@ esphome:
   friendly_name: ${friendly_name}
   min_version: 2026.12.0
 
-# The custom driver (lpd8806_hex) is pulled from the private GitHub repo on
-# every build (refresh: always). Add github_username + github_token to secrets.yaml
-# (fine-grained PAT with read-only Contents access to this repo, or classic "repo").
+# The custom driver (lpd8806_hex) is pulled from the public GitHub repo on
+# every build (refresh: always). No GitHub account or token is needed.
 # For local component development, replace this block with:
 #   external_components:
 #     - source:
@@ -22,8 +21,6 @@ external_components:
       url: https://github.com/ThomasDesloovere/lpd8806-string.git
       ref: main
       path: esphome/components
-      username: !secret github_username
-      password: !secret github_token
     components: [lpd8806_hex]
     refresh: always
 
