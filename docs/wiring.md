@@ -145,10 +145,18 @@ GND, whether the MCU is powered from USB or from the 5 V rail.
   common-anode arrangement or higher LED supply (the LPD8806 can support higher
   LED voltages in external-driver mode), follow the datasheet and keep the
   LPD8806/74AHCT125 logic supply at 5 V.
-- **High-power LEDs:** a 6-in-1 LED rated at, say, 6 × 1 W needs hundreds of mA
-  per die. One LPD8806 channel supplies only 18 mA. It will light safely but
-  dimly. For full rated output use external current drivers (OMOD=0 mode or a
-  different driver board), not this direct-drive setup.
+- **High-power LEDs / MOSFET stages:** a 6-in-1 LED rated at, say, 6 × 1 W needs
+  hundreds of mA per die. One LPD8806 channel supplies only 18 mA directly. If
+  your board uses LPD8806 outputs to drive **MOSFETs** for the high-power LEDs,
+  the actual load current is set by the MOSFET/LED power stage and can be many
+  amps (>10 A for 10 high-power LEDs). In that case the direct-drive budget on
+  this page (5 V / 3 A, 2 A fuse) does **not** apply: size the PSU, fuse, wires
+  and distribution for the measured full-load current, keep 5 V (not 4 V) under
+  load, and remember that the firmware's `max_current_ma` only scales PWM duty
+  and can't limit MOSFET current. The LPD8806 outputs themselves still only
+  handle 18 mA logic/current each; external MOSFETs do the heavy lifting (usually
+  wired for LPD8806 external-driver / OMOD=0 style operation per your board's
+  schematic).
 - **Thermals:** each LPD8806 dissipates the leftover voltage × 18 mA in its
   output stages. That is roughly 30–50 mW per channel, ~0.2 W per driver when
   all six channels are on. It is normally fine, but give drivers airflow and

@@ -6,7 +6,9 @@
 # `lpd8806_hex` is pulled automatically from the public GitHub repo on each build:
 #   https://github.com/ThomasDesloovere/lpd8806-string  (no GitHub token needed)
 # Wiring & bring-up: docs/wiring.md. Default pins: IO11 (GPIO11) = data, IO7 (GPIO7) = clock.
-# Default power: 5 V / 3 A PSU, 2 A fuse, 2000 mA firmware LED cap.
+# Default power assumes DIRECT 18 mA/channel drive: 5 V / 3 A PSU, 2 A fuse,
+# 2000 mA firmware LED cap. If LPD8806 outputs drive MOSFETs/high-power LEDs,
+# size the PSU/fuse/wiring for the real load (>10 A possible); the firmware cap only scales PWM.
 
 substitutions:
   name: lpd8806-string
@@ -18,7 +20,7 @@ substitutions:
   channel_order: RGBWPY     # OUT1..OUT6 = R,G,B,W,P(purple/UV),Y(yellow/amber). Verify with "Channel ID".
   ma_per_channel: "18.0"    # LPD8806 nominal constant current; measure and adjust
   idle_ma_per_led: "1.0"
-  max_current_ma: "2000"    # LED-only ceiling across all 6 channels; 5 V / 3 A PSU covers LEDs + ESP32
+  max_current_ma: "2000"    # Direct-drive estimate cap; with MOSFET stages it only scales PWM, NOT real LED current
 
 esp32:
   board: lolin_s2_mini

@@ -302,6 +302,20 @@ address P and Y correctly.
 
 ### Power budget
 
+> **STOP if your driver board uses MOSFETs / external high-power stages.** The
+> table below is **only** for the stock direct-drive case where the LPD8806
+> outputs sink 18 mA/channel directly into small LEDs. If the LPD8806 outputs
+> drive **MOSFETs** into high-power LEDs, the real LED current is set by that
+> power stage and can be **>10 A**. The firmware's `max_current_ma` only scales
+> the 7-bit PWM levels and estimates the LPD8806's 18 mA outputs — it **does not
+> limit the MOSFET/LED current** and `Estimated LED Current` is not your real
+> LED current. Size the 5 V PSU, fuse, wire gauge and distribution for the
+> measured full-load current (with ~25 % headroom), keep the rail at **5.0 V
+> under load** (4 V is too low and causes brownouts/floating-gate turn-on), and
+> do not use the **Full Load** effect on an undersized supply. A >10 A build
+> needs roughly a 5 V / 15 A (or larger) PSU, a fuse rated for that load, thick
+> feeds/injection and bulk capacitance near the LED boards.
+
 | Item | Default (10 LEDs) |
 |---|---:|
 | Channels | 10 × 6 = **60** |
