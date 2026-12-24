@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="930" viewBox="0 0 1600 930" role="img" aria-labelledby="diagram-title diagram-desc">
-  <title id="diagram-title">LPD8806 LED string wiring and power diagram</title>
-  <desc id="diagram-desc">An ESP32 DevKit V1 drives a 5 V LPD8806 LED string through a 74AHCT125 level shifter. GPIO23 goes to 1A and 1Y through a 100 ohm resistor to DI; GPIO18 goes to 2A and 2Y through a 100 ohm resistor to CI. A 5 V 6 A PSU feeds the strip through a 5 A fuse. ESP32, level shifter, strip and PSU share ground. A 1000 microfarad capacitor sits across the 5 V and ground rails at the strip input.</desc>
+  <title id="diagram-title">LPD8806 6-channel LED string wiring and power diagram</title>
+  <desc id="diagram-desc">LOLIN S2 Mini (ESP32-S2) or D1 mini (ESP8266) drives ten LPD8806 drivers, each connected to one 6-channel RGBWYUV LED, through a 74AHCT125 level shifter. Data (IO11 on S2 Mini, D7/GPIO13 on D1 mini) goes to 1A and 1Y through a 100 ohm resistor to SDI; clock (IO7 on S2 Mini, D5/GPIO14 on D1 mini) goes to 2A and 2Y through a 100 ohm resistor to SCLK. A 5 V 3 A PSU feeds the string through a 2 A fuse. MCU, level shifter, drivers and PSU share ground. A 1000 microfarad capacitor sits across the 5 V and ground rails at the string input.</desc>
 
   <defs>
     <style>
@@ -30,8 +30,8 @@
   <rect width="1600" height="930" fill="#f8fafc"/>
 
   <!-- Header -->
-  <text x="40" y="44" class="sans title">LPD8806 LED string — wiring &amp; power</text>
-  <text x="40" y="68" class="sans subtitle">Default build: ESP32 DevKit V1 · 60 RGB LEDs on 5 V · 5 V / 6 A PSU · 2 MHz clocked data + clock</text>
+  <text x="40" y="44" class="sans title">LPD8806 6-channel LED string — wiring &amp; power</text>
+  <text x="40" y="68" class="sans subtitle">LOLIN S2 Mini (ESP32-S2) or D1 mini (ESP8266) · 10 × LPD8806, one RGBWYUV 6-in-1 LED each · 5 V / 3 A PSU</text>
 
   <!-- Legend (top right) -->
   <g class="sans wire-label" fill="#334155">
@@ -51,9 +51,9 @@
   <g class="sans">
     <!-- PSU -->
     <rect x="40" y="100" width="260" height="145" rx="14" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
-    <text x="60" y="134" class="block-title" fill="#991b1b">5 V / 6 A PSU</text>
+    <text x="60" y="134" class="block-title" fill="#991b1b">5 V / 3 A PSU</text>
     <text x="60" y="154" class="block-sub" fill="#b91c1c">External regulated 5 V supply</text>
-    <text x="60" y="172" class="block-sub" fill="#b91c1c">(30 W, SELV output)</text>
+    <text x="60" y="172" class="block-sub" fill="#b91c1c">(15 W, SELV output)</text>
     <circle cx="300" cy="135" r="5.5" fill="#ffffff" stroke="#dc2626" stroke-width="2.5"/>
     <circle cx="300" cy="205" r="5.5" fill="#ffffff" stroke="#111827" stroke-width="2.5"/>
     <text x="284" y="140" class="pin" fill="#b91c1c" text-anchor="end">+5 V</text>
@@ -63,7 +63,7 @@
   <!-- Fuse and rails -->
   <line x1="300" y1="135" x2="330" y2="135" stroke="#dc2626" stroke-width="5"/>
   <rect x="330" y="117" width="80" height="36" rx="7" fill="#fff7ed" stroke="#ea580c" stroke-width="2.2"/>
-  <text x="370" y="140" class="sans wire-label" fill="#9a3412" text-anchor="middle">F1 · 5 A</text>
+  <text x="370" y="140" class="sans wire-label" fill="#9a3412" text-anchor="middle">F1 · 2 A</text>
   <line x1="410" y1="135" x2="1560" y2="135" stroke="#dc2626" stroke-width="5" stroke-linecap="round"/>
   <text x="430" y="122" class="sans wire-label" fill="#b91c1c">+5 V rail · fused</text>
 
@@ -117,33 +117,34 @@
     <text x="1398" y="171" class="sans note" style="font-size:10px">at strip input</text>
   </g>
 
-  <!-- ===================== ESP32 ===================== -->
+  <!-- ===================== MCU board ===================== -->
   <g class="sans">
     <rect x="380" y="310" width="300" height="330" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
-    <text x="398" y="344" class="block-title" fill="#1e3a8a">ESP32 DevKit V1</text>
-    <text x="398" y="364" class="block-sub" fill="#1d4ed8">ESP32-WROOM-32 · 30/38-pin devkit</text>
-    <text x="398" y="416" class="note" style="font-size:10px">3.3 V logic — never apply 5 V to a GPIO.</text>
-    <line x1="396" y1="424" x2="664" y2="424" stroke="#bfdbfe" stroke-width="1.5"/>
+    <text x="398" y="344" class="block-title" fill="#1e3a8a">S2 Mini or D1 mini</text>
+    <text x="398" y="364" class="block-sub" fill="#1d4ed8">LOLIN S2 Mini (ESP32-S2) · D1 mini (ESP8266)</text>
 
     <!-- pins -->
     <circle cx="450" cy="310" r="5.5" fill="#ffffff" stroke="#dc2626" stroke-width="2.5"/>
     <circle cx="600" cy="310" r="5.5" fill="#ffffff" stroke="#111827" stroke-width="2.5"/>
     <text x="450" y="396" class="pin" fill="#b91c1c" text-anchor="middle">5V pin</text>
     <text x="600" y="396" class="pin" fill="#111827" text-anchor="middle">GND</text>
+    <line x1="396" y1="406" x2="664" y2="406" stroke="#bfdbfe" stroke-width="1.5"/>
+    <text x="398" y="423" class="note" style="font-size:10px">3.3 V logic — never apply 5 V to a GPIO.</text>
 
     <circle cx="680" cy="445" r="5.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5"/>
     <circle cx="680" cy="505" r="5.5" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5"/>
-    <text x="664" y="450" class="pin" fill="#1d4ed8" text-anchor="end">GPIO23 · data</text>
-    <text x="664" y="510" class="pin" fill="#6d28d9" text-anchor="end">GPIO18 · clock</text>
+    <text x="664" y="450" class="pin" fill="#1d4ed8" text-anchor="end">IO11 / D7 · data</text>
+    <text x="664" y="510" class="pin" fill="#6d28d9" text-anchor="end">IO7 / D5 · clock</text>
 
     <line x1="396" y1="532" x2="664" y2="532" stroke="#bfdbfe" stroke-width="1.5"/>
-    <text x="398" y="556" class="note">USB: flashing and serial logs only.</text>
-    <text x="398" y="574" class="note">Disconnect USB before feeding the</text>
-    <text x="398" y="591" class="note">5 V pin from the fused rail.</text>
-    <text x="398" y="617" class="note" style="font-size:10px">Onboard LED (some boards): GPIO2.</text>
+    <text x="398" y="553" class="note" style="font-size:10px">S2 Mini (ESP32-S2): IO11 = data, IO7 = clock.</text>
+    <text x="398" y="570" class="note" style="font-size:10px">D1 mini (ESP8266): D7/GPIO13 = data,</text>
+    <text x="398" y="587" class="note" style="font-size:10px">D5/GPIO14 = clock. Power 5V pin only</text>
+    <text x="398" y="604" class="note" style="font-size:10px">with USB unplugged. S2 Mini: USB-C</text>
+    <text x="398" y="621" class="note" style="font-size:10px">CDC logs; D1 mini: CH340 USB-serial.</text>
   </g>
 
-  <!-- ===================== Signal: ESP32 to level shifter ===================== -->
+  <!-- ===================== Signal: MCU to level shifter ===================== -->
   <g fill="none" stroke-linecap="round">
     <line x1="680" y1="445" x2="790" y2="445" stroke="#2563eb" stroke-width="3.5"/>
     <line x1="680" y1="505" x2="790" y2="505" stroke="#7c3aed" stroke-width="3.5"/>
@@ -193,11 +194,11 @@
   <text x="1150" y="424" class="sans wire-label" fill="#1d4ed8" text-anchor="middle">R1 100 Ω</text>
   <text x="1150" y="484" class="sans wire-label" fill="#6d28d9" text-anchor="middle">R2 100 Ω</text>
 
-  <!-- ===================== LPD8806 strip ===================== -->
+  <!-- ===================== LPD8806 drivers / 6-channel LEDs ===================== -->
   <g class="sans">
     <rect x="1220" y="300" width="340" height="340" rx="14" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
-    <text x="1238" y="344" class="block-title" fill="#065f46" style="font-size:17.5px">LPD8806 LED string</text>
-    <text x="1238" y="364" class="block-sub" fill="#047857">60 RGB LEDs · 30 drivers (2 RGB LEDs each)</text>
+    <text x="1238" y="344" class="block-title" fill="#065f46" style="font-size:17px">LPD8806 6-channel LEDs</text>
+    <text x="1238" y="364" class="block-sub" fill="#047857" style="font-size:10.5px">10 drivers · one RGBWYUV 6-in-1 LED per driver</text>
     <line x1="1236" y1="424" x2="1544" y2="424" stroke="#a7f3d0" stroke-width="1.5"/>
 
     <circle cx="1260" cy="300" r="5.5" fill="#ffffff" stroke="#dc2626" stroke-width="2.5"/>
@@ -211,35 +212,44 @@
     <text x="1236" y="449" class="pin" fill="#1d4ed8">DI · data in</text>
     <text x="1236" y="509" class="pin" fill="#6d28d9">CI · clock in</text>
 
-    <text x="1390" y="521" class="wire-label" fill="#047857" text-anchor="middle" style="font-size:9.5px">DO/CO → next DI/CI</text>
+    <text x="1390" y="521" class="wire-label" fill="#047857" text-anchor="middle" style="font-size:9.5px">OUT1–OUT6 = R G B W Y UV</text>
 
-    <!-- driver chain illustration -->
+    <!-- driver chain illustration: each LPD8806 drives one 6-channel LED -->
     <g>
       <rect x="1238" y="532" width="80" height="72" rx="7" fill="#ffffff" stroke="#34d399" stroke-width="1.6"/>
       <text x="1278" y="558" class="sans wire-label" fill="#065f46" text-anchor="middle" style="font-size:9.5px">LPD8806</text>
-      <text x="1278" y="575" class="sans note" fill="#047857" text-anchor="middle" style="font-size:9px">2 RGB LEDs</text>
-      <circle cx="1266" cy="589" r="3" fill="#ef4444"/>
-      <circle cx="1278" cy="589" r="3" fill="#22c55e"/>
-      <circle cx="1290" cy="589" r="3" fill="#3b82f6"/>
+      <text x="1278" y="575" class="sans note" fill="#047857" text-anchor="middle" style="font-size:9px">6-in-1 LED</text>
+      <circle cx="1258" cy="589" r="2.6" fill="#ef4444"/>
+      <circle cx="1266" cy="589" r="2.6" fill="#22c55e"/>
+      <circle cx="1274" cy="589" r="2.6" fill="#3b82f6"/>
+      <circle cx="1282" cy="589" r="2.6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="0.8"/>
+      <circle cx="1290" cy="589" r="2.6" fill="#f59e0b"/>
+      <circle cx="1298" cy="589" r="2.6" fill="#8b5cf6"/>
 
       <path d="M1320 568 L1340 568" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green)"/>
       <rect x="1345" y="532" width="80" height="72" rx="7" fill="#ffffff" stroke="#34d399" stroke-width="1.6"/>
       <text x="1385" y="558" class="sans wire-label" fill="#065f46" text-anchor="middle" style="font-size:9.5px">LPD8806</text>
-      <text x="1385" y="575" class="sans note" fill="#047857" text-anchor="middle" style="font-size:9px">2 RGB LEDs</text>
-      <circle cx="1373" cy="589" r="3" fill="#ef4444"/>
-      <circle cx="1385" cy="589" r="3" fill="#22c55e"/>
-      <circle cx="1397" cy="589" r="3" fill="#3b82f6"/>
+      <text x="1385" y="575" class="sans note" fill="#047857" text-anchor="middle" style="font-size:9px">6-in-1 LED</text>
+      <circle cx="1365" cy="589" r="2.6" fill="#ef4444"/>
+      <circle cx="1373" cy="589" r="2.6" fill="#22c55e"/>
+      <circle cx="1381" cy="589" r="2.6" fill="#3b82f6"/>
+      <circle cx="1389" cy="589" r="2.6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="0.8"/>
+      <circle cx="1397" cy="589" r="2.6" fill="#f59e0b"/>
+      <circle cx="1405" cy="589" r="2.6" fill="#8b5cf6"/>
 
       <path d="M1427 568 L1447 568" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green)"/>
       <rect x="1452" y="532" width="80" height="72" rx="7" fill="#ffffff" stroke="#34d399" stroke-width="1.6"/>
       <text x="1492" y="558" class="sans wire-label" fill="#065f46" text-anchor="middle" style="font-size:9.5px">LPD8806</text>
-      <text x="1492" y="575" class="sans note" fill="#047857" text-anchor="middle" style="font-size:9px">2 RGB LEDs</text>
-      <circle cx="1480" cy="589" r="3" fill="#ef4444"/>
-      <circle cx="1492" cy="589" r="3" fill="#22c55e"/>
-      <circle cx="1504" cy="589" r="3" fill="#3b82f6"/>
+      <text x="1492" y="575" class="sans note" fill="#047857" text-anchor="middle" style="font-size:9px">6-in-1 LED</text>
+      <circle cx="1472" cy="589" r="2.6" fill="#ef4444"/>
+      <circle cx="1480" cy="589" r="2.6" fill="#22c55e"/>
+      <circle cx="1488" cy="589" r="2.6" fill="#3b82f6"/>
+      <circle cx="1496" cy="589" r="2.6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="0.8"/>
+      <circle cx="1504" cy="589" r="2.6" fill="#f59e0b"/>
+      <circle cx="1512" cy="589" r="2.6" fill="#8b5cf6"/>
       <text x="1540" y="573" class="sans wire-label" fill="#047857" style="font-size:15px">…</text>
     </g>
-    <text x="1390" y="626" class="note" fill="#047857" text-anchor="middle" style="font-size:9.5px">Cut lines every 2 LEDs · one driver per 2 LEDs</text>
+    <text x="1390" y="626" class="note" fill="#047857" text-anchor="middle" style="font-size:9.5px">10 drivers · 60 channels · DO/CO → next SDI/SCLK</text>
   </g>
 
   <!-- ===================== Left card: rules ===================== -->
@@ -248,35 +258,34 @@
     <text x="58" y="340" class="card-title">Power &amp; wiring rules</text>
     <line x1="58" y1="350" x2="332" y2="350" stroke="#e2e8f0" stroke-width="1.5"/>
 
-    <g class="body">
-      <circle cx="62" cy="371" r="2.2" fill="#dc2626"/>
-      <text x="72" y="375">Fuse the 5 V feed at 5 A. Use 18 AWG</text>
-      <text x="72" y="390">or thicker wire for the strip feed.</text>
+    <g class="body" style="font-size:10.4px">
+      <circle cx="62" cy="370" r="2.2" fill="#dc2626"/>
+      <text x="72" y="374">1.08 A full white (60 channels × 18 mA).</text>
+      <text x="72" y="389">Use 5 V / 3 A PSU, 2 A fuse, 20 AWG+.</text>
 
-      <circle cx="62" cy="409" r="2.2" fill="#dc2626"/>
-      <text x="72" y="413">Never power the strip via the ESP32</text>
-      <text x="72" y="428">or USB. Feed the ESP32 5 V pin only</text>
-      <text x="72" y="443">with USB unplugged.</text>
+      <circle cx="62" cy="407" r="2.2" fill="#dc2626"/>
+      <text x="72" y="411">Never power LEDs via the MCU board or</text>
+      <text x="72" y="426">USB. 5 V pin: USB unplugged, common GND.</text>
 
-      <circle cx="62" cy="462" r="2.2" fill="#111827"/>
-      <text x="72" y="466">Common GND: PSU, ESP32, 74AHCT125</text>
-      <text x="72" y="481">and strip must share ground.</text>
+      <circle cx="62" cy="444" r="2.2" fill="#111827"/>
+      <text x="72" y="448">Each LPD8806: 100 nF + 10 µF at VCC/GND;</text>
+      <text x="72" y="463">add 1000 µF at the string input.</text>
 
-      <circle cx="62" cy="500" r="2.2" fill="#dc2626"/>
-      <text x="72" y="504">Fit 1000 µF ≥10 V + 100 nF across</text>
-      <text x="72" y="519">+5 V/GND right at the strip input.</text>
+      <circle cx="62" cy="481" r="2.2" fill="#059669"/>
+      <text x="72" y="485">LEDs must be common-anode. PMODE high</text>
+      <text x="72" y="500">or floating gives six independent outputs.</text>
 
-      <circle cx="62" cy="538" r="2.2" fill="#dc2626"/>
-      <text x="72" y="542">&gt;60 LEDs or &gt;1 m: inject 5 V/GND at</text>
-      <text x="72" y="557">both ends and every ~60 LEDs.</text>
+      <circle cx="62" cy="518" r="2.2" fill="#7c3aed"/>
+      <text x="72" y="522">74AHCT125: all OE# pins and unused inputs</text>
+      <text x="72" y="537">3A/4A to GND. No BSS138 I²C shifters.</text>
 
-      <circle cx="62" cy="576" r="2.2" fill="#7c3aed"/>
-      <text x="72" y="580">74AHCT125: tie all OE# pins to GND;</text>
-      <text x="72" y="595">tie unused inputs 3A/4A to GND.</text>
+      <circle cx="62" cy="555" r="2.2" fill="#059669"/>
+      <text x="72" y="559">Chain DO→DI, CO→CI; enter at first driver.</text>
+      <text x="72" y="574">Check LED polarity/current rating (18 mA).</text>
 
-      <circle cx="62" cy="614" r="2.2" fill="#7c3aed"/>
-      <text x="72" y="618">Do not use BSS138 I²C level-shifter</text>
-      <text x="72" y="633">modules; too slow for clocked data.</text>
+      <circle cx="62" cy="592" r="2.2" fill="#7c3aed"/>
+      <text x="72" y="596">OUT1–OUT6 = R G B W Y UV by default;</text>
+      <text x="72" y="611">set channel_order to match your LEDs.</text>
     </g>
   </g>
 
@@ -289,38 +298,38 @@
     <!-- left column -->
     <circle cx="406" cy="726" r="9" fill="#0f172a"/>
     <text x="406" y="730" class="step-num" text-anchor="middle">1</text>
-    <text x="424" y="730" class="step">Power off. Check GND continuity, no +5 V-to-GND short, and confirm DI/CI</text>
-    <text x="424" y="746" class="step">go to the strip's INPUT end (arrows, DI/CI and DO/CO labels).</text>
+    <text x="424" y="730" class="step">Power off. Check GND continuity, no +5 V short, and that DI/CI</text>
+    <text x="424" y="746" class="step">go to the first LPD8806 input (see its DI/CI vs DO/CO labels).</text>
 
     <circle cx="406" cy="768" r="9" fill="#0f172a"/>
     <text x="406" y="772" class="step-num" text-anchor="middle">2</text>
-    <text x="424" y="772" class="step">Set the PSU to 5.0 V before connecting it. Flash over USB first, then unplug</text>
-    <text x="424" y="788" class="step">USB before feeding the 5 V pin from the rail.</text>
+    <text x="424" y="772" class="step">Set PSU to 5.0 V before connecting it. Flash over USB (S2 Mini:</text>
+    <text x="424" y="788" class="step">USB-C; D1 mini: CH340), then unplug USB before feeding the 5 V pin.</text>
 
     <circle cx="406" cy="810" r="9" fill="#0f172a"/>
     <text x="406" y="814" class="step-num" text-anchor="middle">3</text>
-    <text x="424" y="814" class="step">Power up: first turn-on shows Aurora. Test red, then green, then blue.</text>
-    <text x="424" y="830" class="step">Wrong colours → change rgb_order; flicker → data_rate 1MHz, shorter wires.</text>
+    <text x="424" y="814" class="step">Power up: first turn-on shows Aurora. Select effect Channel ID to</text>
+    <text x="424" y="830" class="step">cycle R→G→B→W→Y→UV; note which die lights for each step.</text>
 
     <!-- right column -->
     <circle cx="996" cy="726" r="9" fill="#0f172a"/>
     <text x="996" y="730" class="step-num" text-anchor="middle">4</text>
-    <text x="1014" y="730" class="step">Measure full-white current at the PSU; update ma_per_channel</text>
-    <text x="1014" y="746" class="step">and max_current_ma using tools/power_budget.py.</text>
+    <text x="1014" y="730" class="step">Wrong die? Rewrite channel_order (OUT1..OUT6 order) and re-flash.</text>
+    <text x="1014" y="746" class="step">UV is faint/invisible: use a phone camera or fluorescent paper.</text>
 
     <circle cx="996" cy="768" r="9" fill="#0f172a"/>
     <text x="996" y="772" class="step-num" text-anchor="middle">5</text>
-    <text x="1014" y="772" class="step">Count LEDs, not driver ICs: num_leds is the RGB LED count.</text>
-    <text x="1014" y="788" class="step">LPD8806 strips cut every 2 LEDs (one driver + two RGB LEDs).</text>
+    <text x="1014" y="772" class="step">Measure full-white current at the PSU; update ma_per_channel and</text>
+    <text x="1014" y="788" class="step">max_current_ma with tools/power_budget.py. Full white ≈ 1.09 A.</text>
 
     <circle cx="996" cy="810" r="9" fill="#0f172a"/>
     <text x="996" y="814" class="step-num" text-anchor="middle">6</text>
-    <text x="1014" y="814" class="step">Still stuck? Re-check common ground, OE#/unused 74AHCT125 inputs,</text>
-    <text x="1014" y="830" class="step">the strip's input end, data_rate, and 5 V at the far end.</text>
+    <text x="1014" y="814" class="step">Flicker or dead LEDs? Check common ground, 74AHCT125 OE# pins,</text>
+    <text x="1014" y="830" class="step">PMODE high/floating, 5 V at each driver, and lower data_rate to 1MHz.</text>
 
-    <text x="400" y="860" class="mono" style="font-size:10.5px; fill:#475569">Tools: python3 tools/power_budget.py --leds 60 --psu-amps 6   ·   esphome config lpd8806-string.yaml   ·   esphome run lpd8806-string.yaml</text>
+    <text x="400" y="860" class="mono" style="font-size:10.5px; fill:#475569">Tools: python3 tools/power_budget.py --leds 10 --psu-amps 3   ·   esphome run lpd8806-string-s2mini.yaml   ·   esphome run lpd8806-string-d1mini.yaml</text>
   </g>
 
   <!-- Footer -->
-  <text x="40" y="905" class="sans footer">Wiring diagram is logical, not to scale. LPD8806: clocked 2-wire, 7-bit PWM per channel, nominal 18 mA/channel, two RGB LEDs per driver. Details &amp; sources: docs/wiring.md.</text>
+  <text x="40" y="905" class="sans footer">Wiring diagram is logical, not to scale. LPD8806: clocked 2-wire SPI mode 0, 7-bit PWM per channel, nominal 18 mA/channel, six outputs per driver (OUT1–OUT6). Details &amp; sources: docs/wiring.md.</text>
 </svg>

@@ -1,0 +1,30 @@
+# LPD8806 6-channel LED string — LOLIN S2 Mini (ESP32-S2) build
+#
+# 10 x LPD8806 drivers, each driving ONE 6-channel LED (assumed RGBWYUV).
+# Shared entities/effects: packages/common.yaml. Wiring: docs/wiring.md.
+# Default pins: GPIO11 = MOSI/data (S2 Mini default MOSI), GPIO7 = SCLK/clock (default SCK).
+
+substitutions:
+  name: lpd8806-string
+  friendly_name: LPD8806 Hex String
+  num_leds: "10"            # 6-channel LEDs = LPD8806 drivers
+  data_pin: GPIO11          # S2 Mini IO11 -> 74AHCT125 1A -> first LPD8806 SDI/DI
+  clock_pin: GPIO7          # S2 Mini IO7  -> 74AHCT125 2A -> first LPD8806 SCLK/CI
+  data_rate: 2MHz           # LPD8806 rated to 20 MHz; 2 MHz is robust on wires. Try 1MHz if flaky.
+  channel_order: RGBWYU     # OUT1..OUT6 = R,G,B,W,Y(amber),UV. Verify with the "Channel ID" effect.
+  ma_per_channel: "18.0"    # LPD8806 datasheet nominal constant current; measure and adjust
+  idle_ma_per_led: "1.0"
+  max_current_ma: "2000"    # LED-only ceiling across all 6 channels; 5 V / 3 A PSU covers LEDs + ESP32
+
+packages:
+  common: !include packages/common.yaml
+
+esp32:
+  board: lolin_s2_mini
+  variant: esp32s2
+  framework:
+    type: esp-idf          # No Arduino/FastLED needed: lpd8806_hex uses ESPHome's SPI bus
+
+logger:
+  level: INFO
+  hardware_uart: USB_CDC   # S2 Mini has native USB-C (GPIO19/20); logs and flashing use USB CDC

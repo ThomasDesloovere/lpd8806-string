@@ -1,7 +1,9 @@
 # Convenience targets. Requires `esphome` (>= 2026.12) on PATH, or override:
 #   make check ESPHOME=/path/to/esphome
+# Pick the board with BOARD=s2mini (default) or BOARD=d1mini.
 ESPHOME ?= esphome
-CONFIG ?= esphome/lpd8806-string.yaml
+BOARD ?= s2mini
+CONFIG := esphome/lpd8806-string-$(BOARD).yaml
 
 .PHONY: check compile upload run logs clean test table budget
 

@@ -1,304 +1,397 @@
 # Wiring, power and bring-up
 
-This guide covers the default build: an **ESP32 DevKit V1** driving a **5 V LPD8806
-RGB LED string** (60 LEDs) from a **5 V / 6 A** supply. It applies equally to an
-integrated LPD8806 strip and to a chain of discrete LPD8806 driver ICs with two
-RGB LEDs per driver.
+This guide covers the target build:
 
-> **Part number note:** `LPD88065` does not match any LED driver in distributor
-> searches. This project assumes the part is the **LPD8806** (sometimes written
-> with a stray “5” for the 5 V version). If you actually have a different IC,
-> check its protocol before wiring.
+- **10 × LPD8806 drivers** in a chain, each driving **one 6-channel (6-in-1) LED**
+  (assumed RGBWYUV / RGBWA+UV: R, G, B, W, Y/amber, UV). Each LPD8806 uses all
+  six of its outputs (`OUT1..OUT6`) on one LED.
+- **LOLIN S2 Mini (ESP32-S2)** or **WEMOS/LOLIN D1 mini (ESP8266)** as the MCU.
+  Both run the same shared ESPHome configuration; only pins, platform and logger
+  differ.
+- **5 V / 3 A PSU**, **2 A fuse**, **74AHCT125 level shifter**, per-driver
+  decoupling and a **1000 µF** bulk capacitor at the string input.
+
+> **Part number note:** `LPD88065` did not match any LED driver in distributor
+> searches. This project assumes the **LPD8806**. The six channel names are an
+> assumption too: this firmware calls them R, G, B, W, Y (yellow/amber) and U
+> (UV). If your LED's dies are different, the hardware still has six 7-bit
+> channels; only the labels/semantic use of Y and UV need adjusting. Tell me
+> the actual die list/pinout if it is not RGBWYUV.
 
 ![Wiring and power diagram](wiring.svg)
 
-*The diagram is logical, not to scale. Connector pin order and wire colours vary
-between strips — always go by the pad labels (`DI`, `CI`, `DO`, `CO`, `+5V`,
-`GND`) and the arrows printed on the strip.*
+*The diagram is logical, not to scale. Pin order, LED polarity and wire colours
+vary — always go by the labels on your LED/driver boards.*
 
-## 1. Bill of materials (default 60-LED build)
+## 1. Bill of materials (default 10-LED build)
 
 | Qty | Item | Notes |
 |---:|---|---|
-| 1 | ESP32 DevKit V1 (ESP32-WROOM-32, 30- or 38-pin) | The default `esp32dev` board target. Other ESP32 boards work with pin changes. |
-| 1 | LPD8806 5 V RGB LED string, 60 LEDs | 30 × LPD8806 drivers embedded in the strip (one per 2 LEDs) or 30 discrete drivers + 2 RGB LEDs each. Check for the **input** end (`DI`/`CI`). |
-| 1 | 74AHCT125 quad buffer (DIP-14 or SOIC-14) | 3.3 V → 5 V level shifter for data and clock. A ready-made 74AHCT125 breakout is fine. |
-| 1 | 5 V / 6 A regulated PSU (30 W) | External supply; see §3 for other LED counts. |
-| 1 | 5 A fuse + holder | On the 5 V feed from the PSU. Use a fuse rated at or below the PSU/wire rating. |
-| 1 | 1000 µF, ≥10 V low-ESR electrolytic capacitor | Across +5 V and GND at the strip input. |
-| 2 | 100 nF ceramic capacitors | One at the strip input, one across the 74AHCT125 supply pins (pin 14 to pin 7). |
-| 2 | 100 Ω resistors | Series damping on data (DI) and clock (CI), close to the 74AHCT125 outputs. |
-| — | Wire: 18 AWG for 5 V/GND; 22–24 AWG for signals | Silicone wire is easy to work with. Keep signal wires short. |
-| — | USB data cable | For flashing and serial logs on the bench only. |
-
-> The 1000 µF capacitor is essential. Hot-plugging a strip that has no bulk
-> capacitance can kill the first LPD8806 even when the PSU voltage is correct.
-> Always power down before connecting or disconnecting the strip.
+| 1 | LOLIN S2 Mini (ESP32-S2) **or** WEMOS/LOLIN D1 mini (ESP8266) | Pick the matching YAML file. Both are 3.3 V logic; **D1 mini = ESP8266, not ESP32**. |
+| 10 | LPD8806 driver boards/ICs | Each drives one 6-channel LED using `OUT1..OUT6`; default 18 mA/channel constant current. |
+| 10 | 6-channel (6-in-1) RGBWYUV / RGBWA+UV LEDs | **Common-anode** LEDs wired to +5 V (verify with the LED datasheet); 6 cathodes to `OUT1..OUT6`. |
+| 1 | 74AHCT125 quad buffer (DIP-14 or SOIC-14) | 3.3 V → 5 V level shifter for data and clock. A breakout is fine. |
+| 1 | 5 V / 3 A regulated PSU (15 W) | External supply. See §3 for bigger strings. |
+| 1 | 2 A fuse + holder | On the 5 V feed from the PSU. |
+| 1 | 1000 µF, ≥10 V low-ESR electrolytic capacitor | Across +5 V and GND at the string input. |
+| 2 | 100 nF ceramic capacitors | One across the 74AHCT125 supply pins; one at the string input (in addition to the 1000 µF). |
+| 10 | 10 µF + 100 nF decoupling per LPD8806 | Place right at each driver's VCC/GND pins (datasheet recommends 10 µF; add 100 nF for high-frequency bypass). |
+| 2 | 100 Ω resistors | Series damping on data/clock near the 74AHCT125 outputs. |
+| — | Wire | 20 AWG (or thicker) for 5 V/GND; 22–24 AWG for signals. Keep signal wires short. |
+| — | USB data cable | Flashing + serial logs on the bench. (S2 Mini: USB-C; D1 mini: micro-USB/USB-C depending on board revision.) |
 
 ## 2. Connections
 
-### 2.1 Logic and signal path
+### 2.1 Board pinout
+
+| Signal | LOLIN S2 Mini (ESP32-S2) | WEMOS/LOLIN D1 mini (ESP8266) | Goes to |
+|---|---|---|---|
+| Data (MOSI) | **IO11 / GPIO11** | **D7 / GPIO13** | 74AHCT125 `1A` (pin 2) |
+| Clock (SCLK) | **IO7 / GPIO7** | **D5 / GPIO14** | 74AHCT125 `2A` (pin 5) |
+| 5 V supply | `5V` / `VBUS` pin | `5V` pin | Fused +5 V rail **only when USB is unplugged** |
+| Ground | `GND` | `G` / `GND` | Common ground |
+
+These pins are the defaults in the two YAML files (`data_pin`, `clock_pin`).
+Change the substitutions if you wire other GPIOs.
+
+- **S2 Mini:** IO11 and IO7 are the board's default SPI MOSI/SCK pins and are
+  exposed on the headers. The board's native USB-C uses GPIO19/20 internally,
+  which is why the YAML sets `logger.hardware_uart: USB_CDC`. GPIO15 is the
+  onboard blue LED; don't use it for data/clock.
+- **D1 mini:** D7/GPIO13 and D5/GPIO14 are the ESP8266 hardware SPI pins. The
+  YAML uses the hardware SPI bus with those pins. It also sets
+  `restore_from_flash: true` so the light state and Amber/UV sliders survive a
+  power cycle.
+- Both boards are **3.3 V logic**; the 74AHCT125 is still needed because the
+  LPD8806 runs at 5 V (see §2.3).
+
+### 2.2 Signal path and level shifter
 
 | From | To | Notes |
 |---|---|---|
-| ESP32 `GPIO23` | 74AHCT125 `1A` (pin 2) | Data, 3.3 V logic. |
-| 74AHCT125 `1Y` (pin 3) | 100 Ω resistor `R1` → strip `DI` | 5 V data into the strip **input** end. |
-| ESP32 `GPIO18` | 74AHCT125 `2A` (pin 5) | Clock, 3.3 V logic. |
-| 74AHCT125 `2Y` (pin 6) | 100 Ω resistor `R2` → strip `CI` | 5 V clock into the strip **input** end. |
-| 74AHCT125 `VCC` (pin 14) | +5 V rail | Add 100 nF from pin 14 to pin 7, close to the IC. |
+| MCU data pin | 74AHCT125 `1A` (pin 2) | 3.3 V logic. |
+| 74AHCT125 `1Y` (pin 3) | 100 Ω resistor `R1` → first LPD8806 `SDI` (strip `DI`) | 5 V data into the first driver. |
+| MCU clock pin | 74AHCT125 `2A` (pin 5) | 3.3 V logic. |
+| 74AHCT125 `2Y` (pin 6) | 100 Ω resistor `R2` → first LPD8806 `SCLK1` (strip `CI`/`CK`) | 5 V clock into the first driver. |
+| 74AHCT125 `VCC` (pin 14) | Fused +5 V rail | 100 nF from pin 14 to pin 7, right at the IC. |
 | 74AHCT125 `GND` (pin 7) | Common GND | |
-| 74AHCT125 `1OE#`, `2OE#`, `3OE#`, `4OE#` (pins 1, 4, 10, 13) | GND | Output enables are active-low; tie all four low. |
-| 74AHCT125 `3A` (pin 9), `4A` (pin 12) | GND | Unused inputs must not float. Leave outputs `3Y` (pin 8) and `4Y` (pin 11) unconnected. |
+| 74AHCT125 `1OE#`, `2OE#`, `3OE#`, `4OE#` (pins 1, 4, 10, 13) | GND | Active-low output enables; tie all four low. |
+| 74AHCT125 `3A` (pin 9), `4A` (pin 12) | GND | Unused inputs must not float. Leave outputs `3Y` (pin 8) and `4Y` (pin 11) open. |
 
-`GPIO23`/`GPIO18` are the ESP32 VSPI pins and are free on a standard devkit.
-They are set in the YAML substitutions `data_pin` and `clock_pin`.
+Chain the LPD8806 drivers: **`SDO` → next `SDI`** and **`SCLK0` → next `SCLK1`**
+(often labeled `DO → DI`, `CO → CI`). The MCU connects only to the **first**
+driver's inputs. LPD8806 regenerates the clock at each driver and is specified
+for chains well beyond 10 drivers.
 
-### 2.2 Power path
+The data/clock format is **SPI mode 0** (clock idles low, data sampled on the
+rising edge, MSB first). The component sends 6 bytes per driver, each byte
+`0x80 | level7`, followed by zero bytes to reset/latch the chain.
+
+> **Why not drive DI/CI directly from 3.3 V?** At VCC = 5 V the LPD8806 input
+> high threshold is around 0.7 × VDD ≈ 3.5 V, above the MCU's 3.3 V output. It
+> may work on a short bench wire, but it is out of specification and unreliable.
+> A 74AHCT125 powered at 5 V has TTL thresholds (~2 V) and outputs 5 V.
+> **Do not** use BSS138 “bidirectional I²C level shifter” modules; they are far
+> too slow for a 2 MHz clock. 74HCT125 also works; 74LVC125A (5 V intolerant) does
+> not.
+
+### 2.3 Power path
 
 | From | To | Notes |
 |---|---|---|
-| PSU `+5 V` | Fuse `F1` (5 A) | Fuse close to the PSU. |
-| After fuse | 5 V rail | Feeds the strip `+5V`, 74AHCT125 `VCC`, and the ESP32 `5V` pin. |
-| PSU `GND` | Common GND rail | Feeds ESP32 `GND`, 74AHCT125 `GND`, strip `GND`. |
-| 5 V rail / GND rail at strip input | 1000 µF capacitor | Watch polarity: stripe/negative to GND. Add 100 nF in parallel. |
+| PSU `+5 V` | Fuse `F1` (2 A) | Fuse close to the PSU. |
+| After fuse | 5 V rail | Feeds all LPD8806 `VCC` pins, the LEDs' common anodes, the 74AHCT125 `VCC`, and the MCU `5V` pin (USB unplugged). |
+| PSU `GND` | Common GND rail | Feeds MCU GND, 74AHCT125 GND/pins, all LPD8806 GND pins. |
+| 5 V / GND rails at string input | 1000 µF + 100 nF | Watch capacitor polarity. |
+| 5 V / GND at each LPD8806 | 10 µF + 100 nF | As close to the driver as practical. |
 
-**The grounds must be common.** Whether the ESP32 is powered from the same 5 V
-supply or from USB, the ESP32, 74AHCT125, strip and PSU must share GND.
+**Grounds must be common:** PSU, MCU, 74AHCT125, LEDs and every LPD8806 share
+GND, whether the MCU is powered from USB or from the 5 V rail.
 
-**Powering the ESP32.**
+**Powering the MCU safely:**
 
-- **Bench/flashing:** connect the ESP32 by USB only. Power the strip from the
-  external 5 V PSU. Tie PSU GND to an ESP32 GND pin. Do **not** also connect the
-  PSU +5 V to the ESP32 `5V` pin while USB is plugged in.
-- **Standalone:** unplug USB and feed the ESP32 `5V` pin from the fused 5 V rail
-  (common ground). Use the pin labeled `5V`, not `VIN` (on most devkits `VIN`
-  feeds the regulator input and drops voltage). Some clone boards lack a
-  protection diode between USB VBUS and the 5 V pin, so never connect both at
-  once unless the board documentation confirms it is safe.
+- **Bench/flashing:** power the MCU from USB only; power the LED string from the
+  external 5 V PSU; connect **PSU GND to MCU GND**. Do not connect the PSU +5 V
+  to the MCU 5 V pin at the same time.
+- **Standalone:** unplug USB, then feed the MCU's `5V` pin from the fused 5 V
+  rail with common ground. Use the `5V` pin, not a 3.3 V pin or raw input.
+- Both S2 Mini (`VBUS`/`5V`) and many D1 mini boards tie the USB 5 V rail to the
+  5 V pin without protection. Never connect the external 5 V rail and USB at the
+  same time unless the board schematic explicitly says it is safe.
 
-### 2.3 Why a level shifter?
+### 2.4 Wiring one 6-channel LED to one LPD8806
 
-The LPD8806 accepts a supply `VCC` of 3.3–5.5 V, but its logic input thresholds
-scale with `VCC`. At `VCC = 5 V`, the minimum input high voltage is around
-0.7 × VDD ≈ 3.5 V, which is above the ESP32’s 3.3 V output. Many strips work
-directly at short lengths, but it is out of specification and unreliable with
-long wires, temperature changes or different batches.
-
-A **74AHCT125 powered at 5 V** has TTL-compatible inputs (`VIH` ≈ 2.0 V) and
-drives full 5 V outputs, so it cleanly bridges 3.3 V logic to a 5 V LPD8806.
-Do **not** substitute a BSS138-based “bidirectional I²C level shifter” module:
-those are far too slow for a 2 MHz clocked interface.
-
-> Using 74HCT125 (not AHCT) also works, but 74AHCT125 is the common part and is
-> faster. 74LVC125A powered at 5 V is **not** suitable (its inputs are not
-> 5 V-safe / its thresholds are wrong for this use). Verify the part marking.
-
-### 2.4 Strip input end
-
-LPD8806 data flows one way only: **DI/CI → first driver → DO/CO → next DI/CI**.
-Wire to the end labeled `DI`/`CI` (or the input arrows). The other end is
-`DO`/`CO` and cannot drive the strip backwards. Factory connectors are sometimes
-soldered to the output end — follow the silkscreen and arrows, not the connector.
-Pad labels vary; common colour conventions (green wire = DI, yellow = CI) are
-not universal.
+- The LED is assumed **common-anode**: connect its common anode(s) to the +5 V
+  rail (with local decoupling), and connect its six cathodes to `OUT1..OUT6` in
+  the order you want. LPD8806 outputs are constant-current **sinks**; they cannot
+  drive a common-cathode LED directly.
+- **Use all six outputs for one LED.** Set/verify `PMODE = 1` (high or floating,
+  usually the default) so `OUT1..OUT6` are independent. If `PMODE = 0`, the chip
+  pairs outputs (`OUT1`+`OUT2`, `OUT3`+`OUT4`, `OUT5`+`OUT6`), only consumes
+  three data groups per frame, and shifts the data for every following driver —
+  it will not work with this firmware's 6-bytes-per-driver layout.
+- `OMOD = 1` (high or floating) selects the internal constant-current mode
+  (18 mA per channel). `OMOD = 0` is the external-driver mode for high-power
+  LEDs; that needs extra transistors/driver circuitry (see the datasheet) and is
+  outside the default build.
+- **Typical channel order:** RGB LEDs on LPD8806 strips are normally wired GRB,
+  but with discrete 6-in-1 LEDs the order depends entirely on your PCB. The YAML
+  default is `RGBWYU` (OUT1=R, OUT2=G, OUT3=B, OUT4=W, OUT5=Y, OUT6=UV). Verify
+  with the **Channel ID** effect and change `channel_order` if needed (see §4).
+- **LED forward voltages:** red and amber/yellow dies are typically ~2.0–2.4 V;
+  green, blue, white and UV are typically ~3.0–3.4 V. With a 5 V rail the LPD8806
+  has enough headroom to sink 18 mA on all of them. Do not exceed 5.5 V on VCC or
+  the LED rail in this build. If your LED datasheet specifies a different
+  common-anode arrangement or higher LED supply (the LPD8806 can support higher
+  LED voltages in external-driver mode), follow the datasheet and keep the
+  LPD8806/74AHCT125 logic supply at 5 V.
+- **High-power LEDs:** a 6-in-1 LED rated at, say, 6 × 1 W needs hundreds of mA
+  per die. One LPD8806 channel supplies only 18 mA. It will light safely but
+  dimly. For full rated output use external current drivers (OMOD=0 mode or a
+  different driver board), not this direct-drive setup.
+- **Thermals:** each LPD8806 dissipates the leftover voltage × 18 mA in its
+  output stages. That is roughly 30–50 mW per channel, ~0.2 W per driver when
+  all six channels are on. It is normally fine, but give drivers airflow and
+  check them after burn-in.
+- **UV caution:** the UV die (usually ~395–405 nm) can be intense at close range.
+  Do not stare into it; use a diffuser/shield and keep it away from eyes and
+  skin during long burn-ins.
 
 ## 3. Power budget
 
-### 3.1 LPD8806 numbers
+### 3.1 Model numbers
 
-- Each **LPD8806** has 6 constant-current outputs and drives **two common-anode
-  RGB LEDs** (one RGB LED = 3 channels).
-- Nominal constant current is **18 mA per channel** (default, no external
-  current-setting resistor). That is ≈ 54 mA per RGB LED at full white.
-- Adafruit rates these strips at **120 mA per 2.5 in / 6.2 cm segment** (two
-  LEDs at full white) = **60 mA per RGB LED** worst case. Plan the power supply
-  around this conservative number.
-- Each LED is **7-bit PWM per channel** (128 levels; 21-bit colour per pixel).
-  FastLED maps the 8-bit light values down to 7 bits.
-- Clock is specified up to **20 MHz**; this project runs at **2 MHz** for margin
-  on wires. Data is latched by 64+ clock pulses of zero, which FastLED handles.
+- LPD8806 datasheet: **18 mA** nominal constant current per output, six outputs
+  per driver.
+- Conservative channel rating for sizing: **20 mA** (Adafruit's LPD8806 strip
+  spec of 120 mA per 2-LED / 3-channel RGB segment equals 20 mA per channel).
+- Firmware current model per LED: `6 × ma_per_channel + idle_ma_per_led` with
+  defaults 18 mA and 1 mA.
+- MCU + Wi-Fi budget: **0.50 A** (covers either S2 Mini or D1 mini with margin).
+- PSU headroom target: **25 %** above worst-case LEDs + MCU.
+- Power injection guideline: one feed per ~20 six-channel LEDs; both ends on
+  longer runs.
 
-### 3.2 Default 60-LED build
+### 3.2 Default 10-LED build
 
 | Item | Value |
 |---|---:|
-| LEDs / LPD8806 drivers | 60 / 30 |
-| Estimated strip draw, full white (`3 × 18 mA + 1 mA` per LED) | **3.30 A** |
-| Conservative spec draw (`60 mA` per LED) | 3.60 A |
-| ESP32 budget | 0.50 A |
-| Worst-case total | 4.10 A |
-| Recommended PSU (≥ 25 % headroom) | **5 V / 6 A** |
-| Fuse on 5 V feed | **5 A** |
-| Firmware LED ceiling (`max_current_ma`) | **4000 mA** |
-| Power injection | 1 feed at strip input |
+| LEDs / LPD8806 drivers / channels | 10 / 10 / **60** |
+| Estimated strip draw, all channels full (`6 × 18 mA + 1 mA` per LED) | **1.09 A** |
+| Spec-maximum strip draw (`20 mA/channel × 60`) | 1.20 A |
+| MCU budget | 0.50 A |
+| Worst-case total | **1.70 A** |
+| Recommended PSU (≥ 25 % headroom) | **5 V / 3 A** |
+| Fuse on 5 V feed | **2 A** |
+| Firmware LED ceiling (`max_current_ma`) | **2000 mA** |
+| Power injection | 1 feed at the string input |
 
-The firmware current cap is implemented by ESPHome’s `power_estimation` block.
-Before **every** frame — solid colours, fades and all effects — ESPHome estimates
-the raw buffer current and scales all channels down uniformly if needed. With
-`max_current_ma: 4000`, the LED strip stays at or below ~4 A, leaving the ESP32
-and margin inside the 6 A supply. The model uses 18 mA per channel and 1 mA idle
-per LED; **measure your strip** and adjust `ma_per_channel` / `idle_ma_per_led`
-if you want a tighter budget.
+The firmware limiter transforms every frame's corrected RGBW + Y + UV levels
+into 7-bit LPD8806 levels, estimates current as
+`10 × 1 mA + sum(levels) × 18 mA / 127`, and uniformly scales all 60 levels down
+(rounded down) if the estimate would exceed `max_current_ma`. The default full
+load estimate is 1.09 A, below the 2 A cap, so normal full-on operation is not
+clipped; the cap is a safety ceiling that leaves 0.5 A for the MCU in the 3 A
+PSU. The **Full Load** effect drives all six channels at 100 % for measuring
+actual current.
 
-### 3.3 Common strip sizes
+### 3.3 Common sizes
 
-Generated with `python3 tools/power_budget.py --table`; the script assumes the
-60 mA/LED worst case, 0.5 A ESP32, 25 % PSU headroom, and calculates the cap
-using the 18 mA/channel + 1 mA idle model.
+Generated with `python3 tools/power_budget.py --table` (6 channels per LED,
+18 mA/channel firmware model, 20 mA/channel spec, 0.5 A MCU, 25 % PSU headroom):
 
-| LEDs | LPD8806 ICs | Est. strip full white | Worst case incl. ESP32 | PSU (≥25% headroom) | Fuse | Firmware cap |
+| LEDs | LPD8806 ICs | Est. strip full white | Worst case incl. MCU | PSU (≥25% headroom) | Fuse | Firmware cap |
 |---:|---:|---:|---:|---:|---:|---:|
-| 30 | 15 | 1.65 A | 2.30 A | 5 V / 3 A | 3 A | 2.00 A |
-| 60 | 30 | 3.30 A | 4.10 A | 5 V / 6 A | 5 A | 4.00 A |
-| 120 | 60 | 6.60 A | 7.70 A | 5 V / 10 A | 10 A | 7.50 A |
-| 160 | 80 | 8.80 A | 10.10 A | 5 V / 15 A | 12 A | 9.50 A |
-| 240 | 120 | 13.20 A | 14.90 A | 5 V / 20 A | 20 A | 14.00 A |
-| 300 | 150 | 16.50 A | 18.50 A | 5 V / 30 A | 25 A | 17.00 A |
+| 1 | 1 | 0.11 A | 0.62 A | 5 V / 2 A | 1 A | 1.00 A |
+| 5 | 5 | 0.55 A | 1.10 A | 5 V / 2 A | 1.5 A | 1.00 A |
+| 10 | 10 | 1.09 A | 1.70 A | 5 V / 3 A | 2 A | 2.00 A |
+| 20 | 20 | 2.18 A | 2.90 A | 5 V / 4 A | 4 A | 3.00 A |
+| 30 | 30 | 3.27 A | 4.10 A | 5 V / 6 A | 5 A | 4.00 A |
 
-Use the calculator for your own count and PSU:
+Use the calculator for your count/PSU:
 
 ```sh
-python3 tools/power_budget.py --leds 160 --psu-amps 15
-python3 tools/power_budget.py --leds 60 --yaml
+python3 tools/power_budget.py --leds 10 --psu-amps 3
+python3 tools/power_budget.py --leds 20 --yaml
 ```
 
-- 30 LEDs/m × 5 m = 160 LEDs (the classic LPD8806 reel) and 60 LEDs/m × 5 m =
-  300 LEDs are both far beyond what one end connection can carry. Distribute
-  power.
-- If you deliberately use a smaller PSU than recommended, the script reduces the
-  firmware cap to keep the total draw within it. Full-white brightness will then
-  be limited automatically; that is expected behaviour. A `--psu-amps` value
-  below what the strip needs also produces warnings about worst-case draw and
-  fuse rating.
+If you select a PSU below the recommendation, the script lowers `max_current_ma`
+so LEDs + reserve stay inside it and warns that full white will be clipped. It
+also flags a recommended fuse above your PSU rating and reminds you about power
+injection on longer runs.
 
-### 3.4 Power injection, wire and fuse
+### 3.4 Practical power wiring
 
-- **Do not power the strip through the ESP32 board or a USB cable.** Feed the
-  strip from the PSU bus with 18 AWG (or thicker) wire; feed the ESP32 in
-  parallel from the same fused rail only when USB is unplugged.
-- **Inject power every ~60 LEDs (about 1 m at 60 LEDs/m)** and at **both ends**
-  of any run longer than 60 LEDs. Use separate 18 AWG (or thicker) +5 V and GND
-  wires from the PSU bus to each injection point. Both ends of a strip can be
-  powered; data still enters only at `DI`/`CI`.
-- **Fuse the feed.** A 5 A fuse on the 5 V bus protects the wiring and is below
-  the 6 A PSU rating for the default build. Never fit a fuse with a higher
-  current rating than the PSU or the wire can deliver continuously. If your PSU
-  has a lower rating than the recommended fuse, use a smaller PSU fuse or a PSU
-  with a built-in current limit.
-- **Decoupling:** 1000 µF low-ESR electrolytic + 100 nF at the strip input (and
-  at each distant injection point for long runs). Observe capacitor polarity.
-- **Do not hot-plug** the strip with the PSU on.
-- **PSU voltage:** set/verify 5.0 V under no load. LPD8806 strips must not exceed
-  6 V; many LEDs and drivers are damaged by 12 V. Use a regulated 5 V supply
-  with a true current rating (avoid “5 V 10 A” marketing labels on tiny adapters
-  without checking reviews/teardown; a mean-well-style or reputable LED PSU is
-  safer).
+- **Fuse the feed** at the PSU. For 10 LEDs, 2 A is below the 3 A PSU rating and
+  above the 1.7 A worst-case total. Never fit a fuse larger than the PSU/wiring
+  rating.
+- **Never power the LEDs through the MCU board or USB.** Use a separate 20 AWG
+  (or thicker) pair from the fused rail to the LED/driver boards. At 1.1 A, thin
+  jumper wires and breadboards add needless voltage drop and heat.
+- **Distribute 5 V and GND along the chain** for more than ~20 LEDs: run a
+  thicker 5 V bus and ground bus alongside the data/clock chain (or inject at
+  both ends and midway), and give each driver its own 10 µF + 100 nF.
+- **Bulk capacitance:** 1000 µF low-ESR electrolytic + 100 nF at the string input.
+- **Do not hot-plug** the LED string with power on. Verify 5.0 V polarity before
+  connecting.
+- Use a regulated 5 V supply with a genuine 3 A rating. A 5 V / 2 A phone
+  charger is not sufficient once the MCU and full LEDs are included.
 
-## 4. Discrete LPD8806 driver chains
+## 4. Channel order and the Channel ID effect
 
-If you are not using an integrated strip but have a string of LPD8806 drivers
-and RGB LEDs, the firmware is identical — it only cares about the number of RGB
-LEDs (`num_leds`).
+The LPD8806 has no concept of “red” or “green”: it just latches byte 1 to
+`OUT1`, byte 2 to `OUT2`, … byte 6 to `OUT6`. Everything after that is how your
+LED's dies are wired to those outputs.
 
-- One LPD8806 drives **two RGB LEDs**. Chain **DO → next DI** and **CO → next
-  CI**. Data and clock enter only at the first driver.
-- Typical channel order is **GRB** (green, red, blue), matching the default
-  `rgb_order: GRB`. Change to `RGB`, `BRG`, etc. if your LEDs are wired
-  differently.
-- Supply **3.3–5.5 V** to LPD8806 `VCC` for 5 V LEDs; the LED anodes connect to
-  the 5 V rail as shown in the datasheet. If you are driving higher-voltage LED
-  strings from a 12 V rail, the LPD8806 VCC logic supply still stays at 5 V (and
-  the 74AHCT125 stays powered from 5 V only). Check the datasheet’s
-  external-transistor/higher-voltage configuration before doing this — never
-  put 12 V on the ESP32, the 74AHCT125, or the LPD8806 logic pins.
-- Add **100 nF + 10 µF decoupling per driver IC**, close to VCC/GND, and 100 Ω
-  series resistors at each driver output. Keep clock/data wires short with a
-  ground return alongside; LPD8806 regenerates the clock at each stage, so long
-  chains are supported (datasheet claims > 2000 pixels).
-- Consider a 3.3 V→5 V level shifter at the start of the chain for the same
-  reason as above. If the chain is short and all ICs are on one board at 5 V,
-  the 74AHCT125 still gives the most reliable margin.
-- Firmware `num_leds` must equal the actual RGB LED count. Strip cut lines are
-  every 2 LEDs, so even counts are normal; a leftover half-driven IC just leaves
-  its second LED unlit. `tools/power_budget.py` warns if the count is odd and
-  reports the number of driver ICs for an even count.
+`channel_order` lists the six dies connected to **OUT1..OUT6** in order:
+
+| Letter | Meaning in this project |
+|---|---|
+| `R` | Red |
+| `G` | Green |
+| `B` | Blue |
+| `W` | White (driven by the light's white channel) |
+| `Y` | Yellow / amber (global `Amber Yellow Level` or per-pixel in effects) |
+| `U` | UV (global `UV Level` or per-pixel in effects) |
+
+Default: `RGBWYU` = OUT1=R, OUT2=G, OUT3=B, OUT4=W, OUT5=Y, OUT6=UV.
+Examples: `GRBWYU` swaps red and green; `BGRWYU` maps OUT1=B, OUT2=G, OUT3=R.
+
+**How to verify with the built-in Channel ID effect:**
+
+1. Flash with the default `channel_order: RGBWYU`.
+2. Turn the light on and choose **Channel ID**. It repeats a six-slot sequence:
+   each slot is **0.9 s on, 0.3 s gap**, cycling **R → G → B → W → Y → UV**.
+3. In slot 1 the firmware puts 100 % on the semantic `R` channel, which with
+   `RGBWYU` goes to `OUT1`. If that lights the **red** die, OUT1=R. If it lights
+   the **green** die instead, then OUT1=G. In slot 2 the semantic `G` goes to
+   `OUT2`; if red lights there, OUT2=R. Continue for all six slots.
+4. Write the resulting OUT1..OUT6 list as `channel_order` and re-flash.
+5. **Seeing UV:** 395–405 nm is faint violet to the eye and may look “off” next
+   to bright emitters. Check with a phone camera (many show violet) or hold a
+   piece of fluorescent/optical-brightener white paper or a white shirt in front
+   of it in a dim room. Avoid looking directly at the UV emitter.
+
+If your LED's sixth die is not UV (or fifth is not amber/yellow), the wiring and
+channel-order test still work, but the labels “UV”/“Amber” and special effects
+like UV Wave/Golden Hour would be driving a different color. Send me the actual
+die list and pinout and I'll rename/adjust them.
 
 ## 5. Bring-up procedure
 
-1. **Power off.** Inspect for solder bridges and reversed polarity.
-2. **Continuity checks:** PSU +5 V rail to ESP32 `5V`, 74AHCT125 pin 14 and
-   strip `+5V`; PSU GND to ESP32 `GND`, 74AHCT125 pin 7 and strip `GND`. Check
-   there is **no short** between +5 V and GND. Confirm 74AHCT125 pins 1, 4, 10,
-   13 (and 9, 12) go to GND.
-3. **Set the PSU to 5.0 V** before connecting the strip (ideally verify with a
-   current-limited bench supply or a multimeter). Do not connect the PSU yet.
-4. **Flash over USB:** create `secrets.yaml`, run `esphome run
-   lpd8806-string.yaml` from `esphome/`, and select the serial port. Confirm the
-   device boots and joins Wi-Fi. Unplug USB.
-5. **Connect the PSU** with the strip connected at its input end. The light
-   should boot OFF; turn it on in Home Assistant or the local web page. First
-   turn-on runs **Aurora**.
-6. **Check colour order:** set the light to red, then green, then blue. If red
-   and green are swapped, change `rgb_order` (try `RGB`, `BRG`, `BGR`) and
-   re-flash. LPD8806 strips are usually `GRB`.
-7. **Check effects:** try Next Effect / Previous Effect and confirm each one
-   animates across the whole strip. Slight 7-bit stepping on very slow fades is
-   normal for LPD8806.
-8. **Measure current:** set full white at 100 % brightness and measure the 5 V
-   current at the PSU. Update `ma_per_channel`, `idle_ma_per_led` and
-   `max_current_ma` with `tools/power_budget.py` if your strip differs from the
-   model. Confirm the PSU is not overloaded and the 5 V at the far end stays
-   reasonable (ideally ≥ 4.6–4.7 V at full white; if not, add injection).
-9. **Thermal check:** after 15–30 minutes on a bright effect, check the PSU,
-   fuse holder, strip and linear regulator/board temperature. Nothing should be
-   too hot to touch.
-10. **Only then** consider enclosures or unattended operation. Fuse the feed,
-    strain-relieve all wires and keep the PSU ventilated.
+1. **Power off.** Inspect for solder bridges, reversed electrolytic caps and LED
+   polarity. Confirm the LEDs are common-anode and their cathodes go to
+   `OUT1..OUT6`.
+2. **Continuity checks:** fused +5 V rail to every LPD8806 VCC, LED anodes,
+   74AHCT125 pin 14 and (for standalone) MCU `5V`; PSU GND to MCU GND, 74AHCT125
+   pin 7, all LPD8806 GNDs and LED GND references. Verify **no short** between
+   +5 V and GND. Confirm 74AHCT125 pins 1, 4, 10, 13, 9 and 12 go to GND.
+   Confirm `PMODE` is high/floating on every LPD8806.
+3. **Set the PSU to 5.0 V** before connecting it (verify with a multimeter or
+   current-limited bench supply). Do not connect it yet.
+4. **Flash over USB:**
+   - **S2 Mini:** connect USB-C; use `esphome run lpd8806-string-s2mini.yaml`.
+     If it cannot connect, hold **0/BOOT**, tap **RST**, release **0**, then
+     retry. Logs use native USB CDC.
+   - **D1 mini:** connect USB (CH340 driver if needed); use
+     `esphome run lpd8806-string-d1mini.yaml`.
+   - Confirm the board boots and joins Wi-Fi. Unplug USB.
+5. **Connect the 5 V PSU** (MCU fed from the fused 5 V rail with USB unplugged,
+   or keep the MCU on USB with PSU GND tied to MCU GND during bench tests). The
+   light should boot **OFF**. Turn it on in Home Assistant/API; first turn-on
+   runs **Aurora**.
+6. **Channel check:** run **Channel ID** and set `channel_order` as described in
+   §4. Do this before judging any colour/white behavior.
+7. **Test the extra channels:** turn on the light, set the white channel/colour
+   as needed, and move **Amber Yellow Level** and **UV Level** from 0 % to 100 %.
+   Each should light its own die on all 10 LEDs; UV is faint (use a camera).
+8. **Test effects:** press Next Effect / Previous Effect through all 15 effects.
+   Golden Hour/Ember should use amber; UV Wave should sweep UV; Hex Wave/Full
+   Load should use all six emitters.
+9. **Full-load current check:** select **Full Load** (all six channels 100 %),
+   measure current at the PSU and confirm it is near ~1.09 A (and never above
+   the PSU/fuse rating). Update `ma_per_channel`, `idle_ma_per_led` and
+   `max_current_ma` with `tools/power_budget.py` if your drivers differ. Switch
+   back to a normal effect.
+10. **Thermal check:** after 15–30 minutes on Full Load or a bright effect,
+    check the PSU, fuse, 74AHCT125, LPD8806 drivers and LEDs. Nothing should be
+    too hot to touch; improve airflow if needed.
+11. **Only then** consider an enclosure or unattended use. Strain-relieve wires,
+    keep the PSU ventilated and never expose the low-voltage wiring to mains.
 
 ## 6. Troubleshooting
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Nothing lights; status LED/web UI works | Strip wired to `DO`/`CO` end, DI/CI swapped, OE# pins not grounded, no common ground, or 5 V missing at strip | Re-check input end and labels; tie 74AHCT125 OE# pins to GND; verify 5 V and GND at strip pads. |
-| Nothing lights; ESP32 not booting/connecting | 5 V pin back-fed while USB connected, PSU current limit/collapse, or GPIO23/18 conflict on a non-devkit board | Unplug USB before feeding 5 V; measure rail; use the default pins or update substitutions. |
-| First LED(s) flicker, rest work or show garbage | Clock/data too fast for wiring, missing/faulty level shifter, long unshielded signal wires, no common ground, first driver damaged | Lower `data_rate` to `1MHz` (or `500kHz` for long runs); shorten DI/CI wires with a ground return; verify 74AHCT125 wiring; check input cap; replace strip if first IC was damaged. |
-| Random flicker when Wi-Fi transmits or brightness changes | Voltage drop / insufficient PSU, thin wires, missing bulk capacitor, ground bounce | Add/verify 1000 µF at strip input, thicker/shorter power wires, power injection, larger PSU, keep data wires away from power wires. |
-| Far end is dimmer or shifts red at full white | 5 V voltage drop along the strip | Inject 5 V/GND at both ends and every ~60 LEDs; use thicker wire. |
-| Red and green are swapped | Colour order differs from `GRB` | Change `rgb_order` to `RGB` or `BRG` and re-flash. |
-| Colours look dull/stepped on slow fades | LPD8806 has 7-bit PWM per channel (128 steps) | Expected hardware limit. Keep `gamma_correct: 2.8`, avoid very slow single-channel fades, or calibrate with `color_correct`. |
-| Brightness drops automatically at full white | Firmware power cap is active (`max_current_ma`) | Check `Estimated LED Current` in HA; use a larger PSU and update `max_current_ma` per `tools/power_budget.py`, or adjust the per-channel mA model after measuring. |
-| ESP32 reboots or USB disconnects when lights go bright | Strip is drawing power through the ESP32/USB or PSU is undersized | Power the strip directly from the PSU bus; never through the devkit; use a 6 A PSU for 60 LEDs. |
-| Compile error about framework / missing `power_estimation` | Using ESP-IDF or an older ESPHome | Keep `framework: type: arduino` (required by `fastled_spi`); update to ESPHome 2026.12 or newer. |
-| Web page unreachable, HA shows offline | Wi-Fi credentials wrong / AP fallback active, or router down (`reboot_timeout: 0s` keeps the show running) | Join `lpd8806-string Fallback` AP and captive portal to fix Wi-Fi, or power-cycle after the network returns. |
-| `esphome run` OTA fails | Web server OTA is disabled on purpose; encrypted ESPHome OTA needs the API key from `secrets.yaml` | Run from `esphome/` so `secrets.yaml` is found, keep host and device on the same LAN, or flash over USB. |
+| No LEDs light; Wi-Fi/HA works | No 5 V at drivers/LED anodes, missing common ground, 74AHCT125 `OE#` not grounded, or DI/CI on the wrong driver pins (`SDO`/`SCLK0` instead of `SDI`/`SCLK1`) | Measure 5 V at each LPD8806 VCC and at LED anodes; tie all OE# pins to GND; wire MCU to the first driver's inputs. |
+| S2 Mini not detected/flashing | Not in bootloader mode, charge-only USB cable, or logs confused with UART | Hold **0/BOOT**, tap **RST**, release 0; use a data cable; pick `/dev/ttyACM*`; `hardware_uart: USB_CDC` is already set. |
+| D1 mini not detected/flashing | Missing CH340 driver or charge-only cable | Install CH340 driver, use a data cable, pick `/dev/ttyUSB*`; board must be `d1_mini` (not an ESP32 `esp32dev` target). |
+| All channels shift by one/some and the last driver does odd things | `PMODE = 0` on an LPD8806 (outputs paired, only 3 data bytes consumed) or `channel_order` mismatch | Tie/leave `PMODE` high on every driver; verify channel order with Channel ID. |
+| Paired/missing channels (e.g. two dies always identical) | `PMODE` tied low on a driver | Set PMODE high or floating; see datasheet. |
+| A die lights in the “wrong” slot | LED cathodes wired differently to OUT1..OUT6 | Rewrite `channel_order` in OUT1..OUT6 order and re-flash. |
+| First driver works, later drivers dark/garbled | Broken `SDO→SDI`/`SCLK0→SCLK1` link, missing ground between boards, data rate too high for wiring, or a driver without decoupling | Check chain links and GND; lower `data_rate` to `1MHz`/`500kHz`; shorten wires; add 10 µF + 100 nF at each driver. |
+| Random flicker on Wi-Fi activity/brightness changes | Power/ground drop, missing/bad bulk cap, thin wires, or 3.3 V logic without level shifting | Verify 1000 µF + 100 nF at input, 10 µF/100 nF per driver, thicker/shorter power wires, 74AHCT125 installed and powered at 5 V. |
+| LED never lights / seems dead, but others work | Open LED cathode/anode solder joint, wrong LED pinout, or (for UV) it is lit but invisible | Check continuity/datasheet pinout; use a phone camera or fluorescent paper for UV. |
+| LEDs much dimmer than expected | LPD8806 supplies only 18 mA/channel; high-power 6-in-1 LEDs need external drivers; check gamma/brightness and `max_current_ma` | Measure current on Full Load; for high-power LEDs use OMOD=0 external drivers or a different driver board. |
+| Brightness drops automatically on Full Load/full white | The 2000 mA firmware cap is active | Check `Estimated LED Current`; use a larger PSU, update `max_current_ma` with `tools/power_budget.py`, or calibrate `ma_per_channel`. |
+| S2 Mini reboots or logs low-heap warnings | ESP-IDF + Wi-Fi static RAM is 70.4 % used; adding the optional web server or extra components can exhaust heap | Remove optional components; skip `captive_portal`/AP if not needed; check logs for free heap; use the D1 mini (38.9 % static RAM) if headroom matters more than speed/pace. |
+| Amber/UV sliders do nothing while an effect runs | That effect drives Y/UV per pixel (Golden Hour, UV Wave, Hex Wave, Ember, Full Load, Channel ID) | Switch to manual mode / an RGBW effect, or use another effect. |
+| UV Level at 100 % barely visible | UV is mostly outside human vision | Use a phone camera or fluorescent material to confirm; this is normal. |
+| D1 mini forgets sliders/light state after power cycle | `restore_from_flash` disabled or flash write interval | Keep `restore_from_flash: true` in `lpd8806-string-d1mini.yaml`; wait ~10 s after a change before pulling power. |
+| `esphome config` rejects `power_estimation`, `color_correct` or non-MODE0 `spi_mode` | `lpd8806_hex` implements its own six-channel limiter and requires SPI mode 0 | Remove those keys; use `max_current_ma` / `ma_per_channel` and omit `spi_mode` (or `MODE0`). |
+| Compile error: component/platform not found | Missing `external_components` package include or running from the wrong directory | Use the board YAML in `esphome/`; it includes `packages/common.yaml` and points at `components/`. |
+| OTA update fails | Run from a folder without matching `secrets.yaml`, or API key changed | Run `esphome run lpd8806-string-<board>.yaml` from `esphome/`, same LAN; there is no plaintext web-server OTA. When in doubt, flash over USB. |
 
-## 7. Design notes and sources
+## 7. Design notes, component internals and sources
 
-- **`fastled_spi` with `chipset: LPD8806`** is ESPHome’s supported LPD8806
-  driver. It requires the Arduino framework; `fastled_spi` lists LPD8806 and the
-  choices are compiled into FastLED’s `LPD8806Controller`. Data order defaults to
-  `GRB` here because FastLED’s examples note “GRB ordering is typical” for
-  LPD8806 strips.
-- **Protocol:** 2 wires (data + clock), 3 bytes per LED, high bit set on each
-  colour byte, 7 data bits per channel, zero-byte latch. FastLED sends latch
-  zeros and handles the 7-bit conversion.
-- **Power estimation:** ESPHome’s addressable-light `power_estimation` scales
-  every frame to `max_current_ma`; the template sensors read
-  `get_estimated_current_ma()` after limiting.
-- **Sources consulted (December 2026):**
-  - [Adafruit LPD8806 32 LED/m strip product page](https://www.adafruit.com/product/306)
-    — electrical/mechanical specs, 5 V only, 2 LEDs + 1 LPD8806 per 6.2 cm segment,
-    120 mA per segment max, 7-bit PWM, input/output end labels.
-  - [Adafruit LPD8806 wiring guide](https://learn.adafruit.com/digital-led-strip/wiring)
-    and [power guide](https://learn.adafruit.com/digital-led-strip/power) —
-    input-end wiring, 60 mA per LED peak, inject every metre, 1 m ≈ 2 A.
-  - [LPD8806 datasheet (English)](https://cdn-shop.adafruit.com/datasheets/lpd8806+english.pdf)
-    — 6 constant-current channels, 18 mA default, 3.3–5.5 V VCC, up to 20 MHz
-    clock, 2 RGB LEDs per driver, data regeneration and cascading.
-  - [ESPHome FastLED light documentation](https://esphome.io/components/light/fastled/)
-    — `fastled_spi`, LPD8806 chipset, Arduino-only requirement, `rgb_order`,
-    `data_rate`.
-  - [ESPHome Light component documentation](https://esphome.io/components/light/)
-    — addressable `power_estimation`, `get_estimated_current_ma()`, effects.
-  - [FastLED source (`chipsets.h`, `fl/chipsets/lpd880x.h`)](https://github.com/FastLED/FastLED)
-    — LPD8806 GRB examples, 12 MHz default, latch padding.
+### How `lpd8806_hex` works
+
+- **Buffer:** 10 addressable RGBW pixels (`light.static_led_buffer(..., 4)`), 4
+  bytes per LED + 1 effect byte. ESPHome’s `AddressableLight` correction applies
+  gamma, master brightness, state and transitions to RGBW.
+- **Y/UV extras:** two `number` entities (0–100 %) are read as logical 0–255
+  levels. `write_state()` runs them through the same `ESPColorCorrection` and
+  local brightness as the W channel, so they scale and fade with the light.
+  Custom effects call `set_extra(it, index, y, uv)` to write per-pixel Y/UV;
+  these values are tied to the active effect index and ignored once another
+  effect or manual mode becomes active.
+- **Current limiter:** all six 8-bit levels become 7-bit (`(raw * 127 + 127) /
+  255`), summed; `estimated_ma = leds * idle_ma_per_led + sum(level7) *
+  ma_per_channel / 127`. If `max_current_ma` would be exceeded, every level is
+  multiplied by `(max_current_ma - idle) / channel_ma` and floored. The template
+  sensors read the resulting estimate via `lpd8806_hex::estimated_current_ma()`.
+- **SPI frame:** for each LED, output bytes for OUT1..OUT6 are
+  `0x80 | levels[channel_order[out]]`; then at least 4 zero bytes (latch/reset
+  margin; for 10 drivers that makes a 64-byte frame). SPI is mode 0, MSB first,
+  default 2 MHz. Send is write-only (no MISO/CS).
+- **Why not `fastled_spi`?** FastLED only models 3 bytes per pixel for LPD8806
+  and would treat 10 physical LEDs as 20 RGB pixels without a clean six-channel
+  semantic or a six-channel current cap. `fastled_spi` also requires the Arduino
+  framework, whereas this component uses ESPHome’s portable `spi` bus and works
+  on ESP-IDF (S2 Mini) and Arduino (ESP8266).
+
+### Sources consulted (December 2026)
+
+- [LPD8803/8806 datasheet (English)](https://cdn-shop.adafruit.com/datasheets/lpd8806+english.pdf):
+  6 constant-current outputs (18 mA default), VCC 3.3–5.5 V, 20 MHz max clock,
+  SDI/SCLK1/SDO/SCLK0, OMOD/PMODE, 10 µF decoupling recommendation, cascade >2000
+  pixels.
+- [Adafruit LPD8806 strip guide](https://learn.adafruit.com/digital-led-strip?view=all)
+  and [library source](https://github.com/adafruit/LPD8806): protocol details,
+  latch/reset zero bytes, SPI mode 0, 2 MHz practical clock, 120 mA per 2-LED
+  segment, input/output end labels, colour-order notes.
+- [ESPHome SPI bus](https://esphome.io/components/spi/),
+  [Light component](https://esphome.io/components/light/) and
+  [external components](https://esphome.io/components/external_components/)
+  documentation: `SPIDevice`, `AddressableLight`, `light.static_led_buffer`,
+  effects, restore state, `flag` APIs used in `light.py`/C++.
+- [WEMOS LOLIN S2 Mini](https://www.wemos.cc/en/latest/s2/s2_mini.html),
+  [S2 Mini pinout](https://chiptron.eu/pinouts/lolin-s2-mini-pinout) and
+  [Arduino S2 Mini pins_arduino.h](https://github.com/espressif/arduino-esp32/blob/master/variants/lolin_s2_mini/pins_arduino.h):
+  IO11 = MOSI, IO7 = SCK, GPIO15 = LED, native USB-C CDC.
+- [WEMOS LOLIN D1 mini](https://www.wemos.cc/en/latest/d1/d1_mini.html):
+  ESP8266, CH340 USB-serial, 3.3 V logic, 5 V pin; ESP8266 Arduino hardware SPI
+  uses GPIO13 (MOSI) / GPIO14 (SCLK).
+- 6-in-1 LED naming examples: [RGBWYUV LED listing](https://www.aliexpress.com/item/1005002605090921.html),
+  [RGBWA+UV fixture documentation](https://www.blizzardpro.com/products/lb-hex-unplugged),
+  [6-in-1 RGBWAV LED datasheet page](http://www.lumixtar.com/6-bin-1-custom-rgbwav-high-power-led.html).
