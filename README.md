@@ -435,11 +435,12 @@ Performed in this workspace (December 2026, ESPHome 2026.12.2):
 - **D1 mini config** (`lpd8806-string-d1mini.yaml`): `esphome config` valid, no
   warnings; `esphome compile` **succeeded** for `d1_mini` / ESP8266 Arduino
   3.1.2-esphome.5:
-  - Flash: **42.7 %** (445,816 / 1,044,464 bytes)
+  - Flash: **42.7 %** (445,820 / 1,044,464 bytes)
   - Static RAM: **38.9 %** (31,844 / 81,920 bytes)
 - **GitHub source pull:** both configs were rebuilt with `external_components`
-  set to `type: git` against the private repo using a read-only PAT; ESPHome
-  cloned the repo and compiled the driver from that checkout.
+  set to `type: git` against the private repo using a GitHub token with repo
+  read access; ESPHome cloned the repo and compiled `lpd8806_hex` from that
+  checkout.
 - Generated `main.cpp` inspected: `Lpd8806HexLight(10)`,
   `set_channel_order(0,1,2,3,4,5)` (RGBWPY), 2 MHz SPI, 18 mA/channel, 1 mA idle,
   2000 mA cap, number callbacks and the custom lambda helpers all compiled.
