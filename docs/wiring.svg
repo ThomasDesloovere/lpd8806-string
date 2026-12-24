@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="930" viewBox="0 0 1600 930" role="img" aria-labelledby="diagram-title diagram-desc">
+  <title id="diagram-title">LPD8806 LED string wiring and power diagram</title>
+  <desc id="diagram-desc">An ESP32 DevKit V1 drives a 5 V LPD8806 LED string through a 74AHCT125 level shifter. GPIO23 goes to 1A and 1Y through a 100 ohm resistor to DI; GPIO18 goes to 2A and 2Y through a 100 ohm resistor to CI. A 5 V 6 A PSU feeds the strip through a 5 A fuse. ESP32, level shifter, strip and PSU share ground. A 1000 microfarad capacitor sits across the 5 V and ground rails at the strip input.</desc>
+
+  <defs>
+    <style>
+      .sans { font-family: "DejaVu Sans", "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: "DejaVu Sans Mono", "SFMono-Regular", Consolas, monospace; }
+      .title { font-size: 28px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-size: 14px; fill: #475569; }
+      .block-title { font-size: 18px; font-weight: 700; }
+      .block-sub { font-size: 11.5px; }
+      .pin { font-size: 11px; font-weight: 700; }
+      .wire-label { font-size: 10.5px; font-weight: 700; }
+      .note { font-size: 10.5px; fill: #475569; }
+      .card-title { font-size: 14px; font-weight: 700; fill: #0f172a; }
+      .body { font-size: 10.4px; fill: #334155; }
+      .step { font-size: 11px; fill: #1e293b; }
+      .step-num { font-size: 10px; font-weight: 700; fill: #ffffff; }
+      .footer { font-size: 10.5px; fill: #64748b; }
+    </style>
+
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1600" height="930" fill="#f8fafc"/>
+
+  <!-- Header -->
+  <text x="40" y="44" class="sans title">LPD8806 LED string — wiring &amp; power</text>
+  <text x="40" y="68" class="sans subtitle">Default build: ESP32 DevKit V1 · 60 RGB LEDs on 5 V · 5 V / 6 A PSU · 2 MHz clocked data + clock</text>
+
+  <!-- Legend (top right) -->
+  <g class="sans wire-label" fill="#334155">
+    <line x1="1052" y1="52" x2="1078" y2="52" stroke="#dc2626" stroke-width="4"/>
+    <text x="1085" y="56">+5 V</text>
+    <line x1="1138" y1="52" x2="1164" y2="52" stroke="#111827" stroke-width="4"/>
+    <text x="1171" y="56">GND</text>
+    <line x1="1224" y1="52" x2="1250" y2="52" stroke="#2563eb" stroke-width="3.5"/>
+    <text x="1257" y="56">data</text>
+    <line x1="1308" y1="52" x2="1334" y2="52" stroke="#7c3aed" stroke-width="3.5"/>
+    <text x="1341" y="56">clock</text>
+    <rect x="1402" y="43" width="15" height="15" rx="3" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+    <text x="1424" y="56">3.3 V logic</text>
+  </g>
+
+  <!-- ===================== Power source and rails ===================== -->
+  <g class="sans">
+    <!-- PSU -->
+    <rect x="40" y="100" width="260" height="145" rx="14" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+    <text x="60" y="134" class="block-title" fill="#991b1b">5 V / 6 A PSU</text>
+    <text x="60" y="154" class="block-sub" fill="#b91c1c">External regulated 5 V supply</text>
+    <text x="60" y="172" class="block-sub" fill="#b91c1c">(30 W, SELV output)</text>
+    <circle cx="300" cy="135" r="5.5" fill="#ffffff" stroke="#dc2626" stroke-width="2.5"/>
+    <circle cx="300" cy="205" r="5.5" fill="#ffffff" stroke="#111827" stroke-width="2.5"/>
+    <text x="284" y="140" class="pin" fill="#b91c1c" text-anchor="end">+5 V</text>
+    <text x="284" y="210" class="pin" fill="#111827" text-anchor="end">GND</text>
+  </g>
+
+  <!-- Fuse and rails -->
+  <line x1="300" y1="135" x2="330" y2="135" stroke="#dc2626" stroke-width="5"/>
+  <rect x="330" y="117" width="80" height="36" rx="7" fill="#fff7ed" stroke="#ea580c" stroke-width="2.2"/>
+  <text x="370" y="140" class="sans wire-label" fill="#9a3412" text-anchor="middle">F1 · 5 A</text>
+  <line x1="410" y1="135" x2="1560" y2="135" stroke="#dc2626" stroke-width="5" stroke-linecap="round"/>
+  <text x="430" y="122" class="sans wire-label" fill="#b91c1c">+5 V rail · fused</text>
+
+  <polyline points="300,205 450,205 450,185" fill="none" stroke="#111827" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="450" y1="185" x2="1560" y2="185" stroke="#111827" stroke-width="5" stroke-linecap="round"/>
+  <text x="462" y="178" class="sans wire-label" fill="#111827">GND rail · common ground</text>
+
+  <!-- 5 V drops -->
+  <g stroke="#dc2626" stroke-width="4" stroke-linecap="round">
+    <line x1="450" y1="135" x2="450" y2="300"/>
+    <line x1="840" y1="135" x2="840" y2="300"/>
+    <line x1="1260" y1="135" x2="1260" y2="290"/>
+  </g>
+  <g fill="#dc2626">
+    <circle cx="450" cy="135" r="5.5"/>
+    <circle cx="840" cy="135" r="5.5"/>
+    <circle cx="1260" cy="135" r="5.5"/>
+    <circle cx="1370" cy="135" r="5.5"/>
+  </g>
+  <g class="sans wire-label" fill="#b91c1c">
+    <text x="459" y="238">5 V</text>
+    <text x="849" y="238">5 V</text>
+    <text x="1269" y="232">5 V</text>
+  </g>
+
+  <!-- GND drops -->
+  <g stroke="#111827" stroke-width="4" stroke-linecap="round">
+    <line x1="600" y1="185" x2="600" y2="300"/>
+    <line x1="1000" y1="185" x2="1000" y2="300"/>
+    <line x1="1530" y1="185" x2="1530" y2="290"/>
+    <line x1="1370" y1="185" x2="1370" y2="166"/>
+  </g>
+  <g fill="#111827">
+    <circle cx="600" cy="185" r="5.5"/>
+    <circle cx="1000" cy="185" r="5.5"/>
+    <circle cx="1370" cy="185" r="5.5"/>
+    <circle cx="1530" cy="185" r="5.5"/>
+  </g>
+  <g class="sans wire-label" fill="#111827">
+    <text x="609" y="258">GND</text>
+    <text x="1009" y="258">GND</text>
+    <text x="1521" y="258" text-anchor="end">GND</text>
+  </g>
+
+  <!-- Bulk capacitor between rails -->
+  <g>
+    <line x1="1370" y1="135" x2="1370" y2="155" stroke="#dc2626" stroke-width="3"/>
+    <line x1="1353" y1="155" x2="1387" y2="155" stroke="#dc2626" stroke-width="4" stroke-linecap="round"/>
+    <line x1="1353" y1="166" x2="1387" y2="166" stroke="#111827" stroke-width="4" stroke-linecap="round"/>
+    <text x="1398" y="156" class="sans wire-label" fill="#0f172a">C1  1000 µF ≥ 10 V</text>
+    <text x="1398" y="171" class="sans note" style="font-size:10px">at strip input</text>
+  </g>
+
+  <!-- ===================== ESP32 ===================== -->
+  <g class="sans">
+    <rect x="380" y="310" width="300" height="330" rx="14" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+    <text x="398" y="344" class="block-title" fill="#1e3a8a">ESP32 DevKit V1</text>
+    <text x="398" y="364" class="block-sub" fill="#1d4ed8">ESP32-WROOM-32 · 30/38-pin devkit</text>
+    <text x="398" y="416" class="note" style="font-size:10px">3.3 V logic — never apply 5 V to a GPIO.</text>
+    <line x1="396" y1="424" x2="664" y2="424" stroke="#bfdbfe" stroke-width="1.5"/>
+
+    <!-- pins -->
+    <circle cx="450" cy="310" r="5.5" fill="#ffffff" stroke="#dc2626" stroke-width="2.5"/>
+    <circle cx="600" cy="310" r="5.5" fill="#ffffff" stroke="#111827" stroke-width="2.5"/>
+    <text x="450" y="396" class="pin" fill="#b91c1c" text-anchor="middle">5V pin</text>
+    <text x="600" y="396" class="pin" fill="#111827" text-anchor="middle">GND</text>
+
+    <circle cx="680" cy="445" r="5.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5"/>
+    <circle cx="680" cy="505" r="5.5" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5"/>
+    <text x="664" y="450" class="pin" fill="#1d4ed8" text-anchor="end">GPIO23 · data</text>
+    <text x="664" y="510" class="pin" fill="#6d28d9" text-anchor="end">GPIO18 · clock</text>
+
+    <line x1="396" y1="532" x2="664" y2="532" stroke="#bfdbfe" stroke-width="1.5"/>
+    <text x="398" y="556" class="note">USB: flashing and serial logs only.</text>
+    <text x="398" y="574" class="note">Disconnect USB before feeding the</text>
+    <text x="398" y="591" class="note">5 V pin from the fused rail.</text>
+    <text x="398" y="617" class="note" style="font-size:10px">Onboard LED (some boards): GPIO2.</text>
+  </g>
+
+  <!-- ===================== Signal: ESP32 to level shifter ===================== -->
+  <g fill="none" stroke-linecap="round">
+    <line x1="680" y1="445" x2="790" y2="445" stroke="#2563eb" stroke-width="3.5"/>
+    <line x1="680" y1="505" x2="790" y2="505" stroke="#7c3aed" stroke-width="3.5"/>
+  </g>
+  <text x="735" y="436" class="sans wire-label" fill="#1d4ed8" text-anchor="middle">data</text>
+  <text x="735" y="496" class="sans wire-label" fill="#6d28d9" text-anchor="middle">clock</text>
+
+  <!-- ===================== 74AHCT125 level shifter ===================== -->
+  <g class="sans">
+    <rect x="790" y="310" width="290" height="330" rx="14" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+    <text x="808" y="344" class="block-title" fill="#4c1d95">74AHCT125</text>
+    <text x="808" y="364" class="block-sub" fill="#6d28d9">Quad level shifter · powered at 5 V</text>
+    <text x="935" y="416" class="note" style="font-size:10px" text-anchor="middle">3.3 V inputs → 5 V outputs (TTL thresholds)</text>
+    <line x1="806" y1="424" x2="1064" y2="424" stroke="#ddd6fe" stroke-width="1.5"/>
+
+    <circle cx="840" cy="310" r="5.5" fill="#ffffff" stroke="#dc2626" stroke-width="2.5"/>
+    <circle cx="1000" cy="310" r="5.5" fill="#ffffff" stroke="#111827" stroke-width="2.5"/>
+    <text x="840" y="396" class="pin" fill="#b91c1c" text-anchor="middle" style="font-size:10px">VCC · pin 14</text>
+    <text x="1000" y="396" class="pin" fill="#111827" text-anchor="middle" style="font-size:10px">GND · pin 7</text>
+
+    <circle cx="790" cy="445" r="5.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5"/>
+    <circle cx="790" cy="505" r="5.5" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5"/>
+    <text x="806" y="450" class="pin" fill="#1d4ed8">1A · pin 2</text>
+    <text x="806" y="510" class="pin" fill="#6d28d9">2A · pin 5</text>
+
+    <circle cx="1080" cy="445" r="5.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5"/>
+    <circle cx="1080" cy="505" r="5.5" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5"/>
+    <text x="1064" y="450" class="pin" fill="#1d4ed8" text-anchor="end">1Y · pin 3</text>
+    <text x="1064" y="510" class="pin" fill="#6d28d9" text-anchor="end">2Y · pin 6</text>
+
+    <line x1="806" y1="532" x2="1064" y2="532" stroke="#ddd6fe" stroke-width="1.5"/>
+    <text x="808" y="554" class="note" style="font-size:10px">Tie 1OE#, 2OE#, 3OE#, 4OE# (pins 1, 4, 10, 13) to GND.</text>
+    <text x="808" y="572" class="note" style="font-size:10px">Tie unused inputs 3A (pin 9) and 4A (pin 12) to GND.</text>
+    <text x="808" y="590" class="note" style="font-size:10px">100 nF decoupling close to pin 14.</text>
+    <text x="808" y="612" class="note" style="font-size:10px; fill:#6d28d9">OE# = active-low output enable.</text>
+  </g>
+
+  <!-- ===================== Series resistors + signal to strip ===================== -->
+  <g fill="none" stroke-linecap="round">
+    <line x1="1080" y1="445" x2="1120" y2="445" stroke="#2563eb" stroke-width="3.5"/>
+    <line x1="1180" y1="445" x2="1220" y2="445" stroke="#2563eb" stroke-width="3.5"/>
+    <line x1="1080" y1="505" x2="1120" y2="505" stroke="#7c3aed" stroke-width="3.5"/>
+    <line x1="1180" y1="505" x2="1220" y2="505" stroke="#7c3aed" stroke-width="3.5"/>
+  </g>
+  <rect x="1120" y="433" width="60" height="24" rx="5" fill="#ffffff" stroke="#2563eb" stroke-width="2"/>
+  <rect x="1120" y="493" width="60" height="24" rx="5" fill="#ffffff" stroke="#7c3aed" stroke-width="2"/>
+  <text x="1150" y="424" class="sans wire-label" fill="#1d4ed8" text-anchor="middle">R1 100 Ω</text>
+  <text x="1150" y="484" class="sans wire-label" fill="#6d28d9" text-anchor="middle">R2 100 Ω</text>
+
+  <!-- ===================== LPD8806 strip ===================== -->
+  <g class="sans">
+    <rect x="1220" y="300" width="340" height="340" rx="14" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+    <text x="1238" y="344" class="block-title" fill="#065f46" style="font-size:17.5px">LPD8806 LED string</text>
+    <text x="1238" y="364" class="block-sub" fill="#047857">60 RGB LEDs · 30 drivers (2 RGB LEDs each)</text>
+    <line x1="1236" y1="424" x2="1544" y2="424" stroke="#a7f3d0" stroke-width="1.5"/>
+
+    <circle cx="1260" cy="300" r="5.5" fill="#ffffff" stroke="#dc2626" stroke-width="2.5"/>
+    <circle cx="1530" cy="300" r="5.5" fill="#ffffff" stroke="#111827" stroke-width="2.5"/>
+    <text x="1238" y="402" class="pin" fill="#b91c1c">+5V</text>
+    <text x="1518" y="402" class="pin" fill="#111827" text-anchor="end">GND</text>
+    <text x="1395" y="402" class="note" fill="#047857" text-anchor="middle" style="font-size:9.5px">connect at INPUT end</text>
+
+    <circle cx="1220" cy="445" r="5.5" fill="#ffffff" stroke="#2563eb" stroke-width="2.5"/>
+    <circle cx="1220" cy="505" r="5.5" fill="#ffffff" stroke="#7c3aed" stroke-width="2.5"/>
+    <text x="1236" y="449" class="pin" fill="#1d4ed8">DI · data in</text>
+    <text x="1236" y="509" class="pin" fill="#6d28d9">CI · clock in</text>
+
+    <text x="1390" y="521" class="wire-label" fill="#047857" text-anchor="middle" style="font-size:9.5px">DO/CO → next DI/CI</text>
+
+    <!-- driver chain illustration -->
+    <g>
+      <rect x="1238" y="532" width="80" height="72" rx="7" fill="#ffffff" stroke="#34d399" stroke-width="1.6"/>
+      <text x="1278" y="558" class="sans wire-label" fill="#065f46" text-anchor="middle" style="font-size:9.5px">LPD8806</text>
+      <text x="1278" y="575" class="sans note" fill="#047857" text-anchor="middle" style="font-size:9px">2 RGB LEDs</text>
+      <circle cx="1266" cy="589" r="3" fill="#ef4444"/>
+      <circle cx="1278" cy="589" r="3" fill="#22c55e"/>
+      <circle cx="1290" cy="589" r="3" fill="#3b82f6"/>
+
+      <path d="M1320 568 L1340 568" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green)"/>
+      <rect x="1345" y="532" width="80" height="72" rx="7" fill="#ffffff" stroke="#34d399" stroke-width="1.6"/>
+      <text x="1385" y="558" class="sans wire-label" fill="#065f46" text-anchor="middle" style="font-size:9.5px">LPD8806</text>
+      <text x="1385" y="575" class="sans note" fill="#047857" text-anchor="middle" style="font-size:9px">2 RGB LEDs</text>
+      <circle cx="1373" cy="589" r="3" fill="#ef4444"/>
+      <circle cx="1385" cy="589" r="3" fill="#22c55e"/>
+      <circle cx="1397" cy="589" r="3" fill="#3b82f6"/>
+
+      <path d="M1427 568 L1447 568" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green)"/>
+      <rect x="1452" y="532" width="80" height="72" rx="7" fill="#ffffff" stroke="#34d399" stroke-width="1.6"/>
+      <text x="1492" y="558" class="sans wire-label" fill="#065f46" text-anchor="middle" style="font-size:9.5px">LPD8806</text>
+      <text x="1492" y="575" class="sans note" fill="#047857" text-anchor="middle" style="font-size:9px">2 RGB LEDs</text>
+      <circle cx="1480" cy="589" r="3" fill="#ef4444"/>
+      <circle cx="1492" cy="589" r="3" fill="#22c55e"/>
+      <circle cx="1504" cy="589" r="3" fill="#3b82f6"/>
+      <text x="1540" y="573" class="sans wire-label" fill="#047857" style="font-size:15px">…</text>
+    </g>
+    <text x="1390" y="626" class="note" fill="#047857" text-anchor="middle" style="font-size:9.5px">Cut lines every 2 LEDs · one driver per 2 LEDs</text>
+  </g>
+
+  <!-- ===================== Left card: rules ===================== -->
+  <g class="sans">
+    <rect x="40" y="310" width="310" height="330" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="58" y="340" class="card-title">Power &amp; wiring rules</text>
+    <line x1="58" y1="350" x2="332" y2="350" stroke="#e2e8f0" stroke-width="1.5"/>
+
+    <g class="body">
+      <circle cx="62" cy="371" r="2.2" fill="#dc2626"/>
+      <text x="72" y="375">Fuse the 5 V feed at 5 A. Use 18 AWG</text>
+      <text x="72" y="390">or thicker wire for the strip feed.</text>
+
+      <circle cx="62" cy="409" r="2.2" fill="#dc2626"/>
+      <text x="72" y="413">Never power the strip via the ESP32</text>
+      <text x="72" y="428">or USB. Feed the ESP32 5 V pin only</text>
+      <text x="72" y="443">with USB unplugged.</text>
+
+      <circle cx="62" cy="462" r="2.2" fill="#111827"/>
+      <text x="72" y="466">Common GND: PSU, ESP32, 74AHCT125</text>
+      <text x="72" y="481">and strip must share ground.</text>
+
+      <circle cx="62" cy="500" r="2.2" fill="#dc2626"/>
+      <text x="72" y="504">Fit 1000 µF ≥10 V + 100 nF across</text>
+      <text x="72" y="519">+5 V/GND right at the strip input.</text>
+
+      <circle cx="62" cy="538" r="2.2" fill="#dc2626"/>
+      <text x="72" y="542">&gt;60 LEDs or &gt;1 m: inject 5 V/GND at</text>
+      <text x="72" y="557">both ends and every ~60 LEDs.</text>
+
+      <circle cx="62" cy="576" r="2.2" fill="#7c3aed"/>
+      <text x="72" y="580">74AHCT125: tie all OE# pins to GND;</text>
+      <text x="72" y="595">tie unused inputs 3A/4A to GND.</text>
+
+      <circle cx="62" cy="614" r="2.2" fill="#7c3aed"/>
+      <text x="72" y="618">Do not use BSS138 I²C level-shifter</text>
+      <text x="72" y="633">modules; too slow for clocked data.</text>
+    </g>
+  </g>
+
+  <!-- ===================== Bottom card: bring-up checklist ===================== -->
+  <g class="sans">
+    <rect x="380" y="670" width="1180" height="205" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+    <text x="400" y="698" class="card-title">Bring-up checklist</text>
+    <line x1="400" y1="708" x2="1540" y2="708" stroke="#e2e8f0" stroke-width="1.5"/>
+
+    <!-- left column -->
+    <circle cx="406" cy="726" r="9" fill="#0f172a"/>
+    <text x="406" y="730" class="step-num" text-anchor="middle">1</text>
+    <text x="424" y="730" class="step">Power off. Check GND continuity, no +5 V-to-GND short, and confirm DI/CI</text>
+    <text x="424" y="746" class="step">go to the strip's INPUT end (arrows, DI/CI and DO/CO labels).</text>
+
+    <circle cx="406" cy="768" r="9" fill="#0f172a"/>
+    <text x="406" y="772" class="step-num" text-anchor="middle">2</text>
+    <text x="424" y="772" class="step">Set the PSU to 5.0 V before connecting it. Flash over USB first, then unplug</text>
+    <text x="424" y="788" class="step">USB before feeding the 5 V pin from the rail.</text>
+
+    <circle cx="406" cy="810" r="9" fill="#0f172a"/>
+    <text x="406" y="814" class="step-num" text-anchor="middle">3</text>
+    <text x="424" y="814" class="step">Power up: first turn-on shows Aurora. Test red, then green, then blue.</text>
+    <text x="424" y="830" class="step">Wrong colours → change rgb_order; flicker → data_rate 1MHz, shorter wires.</text>
+
+    <!-- right column -->
+    <circle cx="996" cy="726" r="9" fill="#0f172a"/>
+    <text x="996" y="730" class="step-num" text-anchor="middle">4</text>
+    <text x="1014" y="730" class="step">Measure full-white current at the PSU; update ma_per_channel</text>
+    <text x="1014" y="746" class="step">and max_current_ma using tools/power_budget.py.</text>
+
+    <circle cx="996" cy="768" r="9" fill="#0f172a"/>
+    <text x="996" y="772" class="step-num" text-anchor="middle">5</text>
+    <text x="1014" y="772" class="step">Count LEDs, not driver ICs: num_leds is the RGB LED count.</text>
+    <text x="1014" y="788" class="step">LPD8806 strips cut every 2 LEDs (one driver + two RGB LEDs).</text>
+
+    <circle cx="996" cy="810" r="9" fill="#0f172a"/>
+    <text x="996" y="814" class="step-num" text-anchor="middle">6</text>
+    <text x="1014" y="814" class="step">Still stuck? Re-check common ground, OE#/unused 74AHCT125 inputs,</text>
+    <text x="1014" y="830" class="step">the strip's input end, data_rate, and 5 V at the far end.</text>
+
+    <text x="400" y="860" class="mono" style="font-size:10.5px; fill:#475569">Tools: python3 tools/power_budget.py --leds 60 --psu-amps 6   ·   esphome config lpd8806-string.yaml   ·   esphome run lpd8806-string.yaml</text>
+  </g>
+
+  <!-- Footer -->
+  <text x="40" y="905" class="sans footer">Wiring diagram is logical, not to scale. LPD8806: clocked 2-wire, 7-bit PWM per channel, nominal 18 mA/channel, two RGB LEDs per driver. Details &amp; sources: docs/wiring.md.</text>
+</svg>

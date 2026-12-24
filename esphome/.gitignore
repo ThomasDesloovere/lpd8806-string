@@ -1,0 +1,6 @@
+# Local ESPHome build artifacts and real credentials
+.esphome/
+secrets.yaml
+*.bin
+*.elf
+*.map

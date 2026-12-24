@@ -1,0 +1,13 @@
+# Python / tooling
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# ESPHome build artifacts and real credentials
+**/.esphome/
+**/secrets.yaml
+
+# OS / editor
+.DS_Store
+*.swp

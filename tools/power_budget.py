@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""Power-budget helper for the LPD8806 ESPHome LED string.
+
+LPD8806 facts used here (see docs/wiring.md for sources):
+  * one LPD8806 drives two common-anode RGB LEDs (six constant-current channels)
+  * datasheet nominal channel current: 18 mA per channel (3 channels per RGB LED)
+  * Adafruit's maximum rating for these strips: 120 mA per 2-LED segment
+    (60 mA per RGB LED, all channels at full brightness)
+  * quiescent draw is not specified per LED; the firmware model uses 1 mA/LED
+  * ESP32 + Wi-Fi budget: 500 mA (conservative for a devkit)
+  * PSU sizing target: 25 % headroom on top of worst-case LEDs + ESP32
+
+The script produces a budget for a given LED count and (optionally) a given
+5 V PSU, including the firmware `max_current_ma` cap to put in the YAML.
+
+Only the Python standard library is required.
+
+Examples:
+    python3 tools/power_budget.py
+    python3 tools/power_budget.py --leds 160 --psu-amps 10
+    python3 tools/power_budget.py --leds 300 --yaml
+    python3 tools/power_budget.py --table
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from dataclasses import asdict, dataclass
+
+# --- Model constants ---------------------------------------------------------
+
+CHANNELS_PER_LED = 3
+MA_PER_CHANNEL = 18.0          # LPD8806 datasheet nominal constant current
+IDLE_MA_PER_LED = 1.0          # Conservative firmware estimate
+SPEC_MA_PER_LED = 60.0         # Adafruit max: 120 mA per 2-LED LPD8806 segment
+ESP32_MA = 500.0               # Devkit + Wi-Fi peak-ish budget
+PSU_HEADROOM = 1.25            # 25 % headroom
+SYSTEM_RESERVE_MA = 500.0      # Extra margin kept below the PSU's rating
+FUSE_HEADROOM = 1.10           # Fuse must not nuisance-blow at worst-case draw
+
+PSU_SIZES_A = (2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 15.0, 20.0,
+               30.0, 40.0, 50.0, 60.0, 75.0, 100.0)
+FUSE_SIZES_A = (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.5, 8.0,
+                10.0, 12.0, 15.0, 20.0, 25.0, 30.0)
+TABLE_LED_COUNTS = (30, 60, 120, 160, 240, 300)
+
+
+def _next_standard(value: float, sizes: tuple[float, ...]) -> float:
+    """Smallest standard rating >= value (or the largest if value is above all)."""
+    for size in sizes:
+        if size >= value - 1e-9:
+            return size
+    return sizes[-1]
+
+
+def _round_up(value: float, step: float) -> float:
+    return math.ceil(value / step - 1e-9) * step
+
+
+@dataclass
+class Budget:
+    leds: int
+    lpd8806_drivers: int
+    ma_per_channel: float
+    idle_ma_per_led: float
+    estimated_strip_ma: float
+    spec_strip_ma: float
+    esp32_ma: float
+    worst_case_total_ma: float
+    recommended_psu_a: float
+    selected_psu_a: float
+    selected_psu_is_smaller_than_recommended: bool
+    psu_has_headroom: bool
+    recommended_fuse_a: float
+    fuse_exceeds_psu: bool
+    max_current_ma: float
+    cap_ceiling_ma: float
+    full_white_clipped: bool
+    power_injection_feeds: int
+    warnings: list[str]
+
+
+def calculate(
+    leds: int,
+    ma_per_channel: float = MA_PER_CHANNEL,
+    idle_ma_per_led: float = IDLE_MA_PER_LED,
+    psu_amps: float | None = None,
+    esp32_ma: float = ESP32_MA,
+) -> Budget:
+    """Calculate strip, PSU, fuse and firmware current-cap figures."""
+    if leds <= 0:
+        raise ValueError("leds must be > 0")
+    if ma_per_channel <= 0:
+        raise ValueError("ma_per_channel must be > 0")
+    if idle_ma_per_led < 0:
+        raise ValueError("idle_ma_per_led must be >= 0")
+    if psu_amps is not None and psu_amps <= 0:
+        raise ValueError("psu_amps must be > 0")
+    if esp32_ma < 0:
+        raise ValueError("esp32_ma must be >= 0")
+
+    warnings: list[str] = []
+
+    if leds % 2:
+        warnings.append(
+            f"{leds} LEDs is odd: LPD8806 strips are cut every 2 LEDs (one LPD8806 "
+            "drives two RGB LEDs). Count the LEDs actually present."
+        )
+
+    drivers = math.ceil(leds / 2)
+    estimated_strip_ma = leds * (CHANNELS_PER_LED * ma_per_channel + idle_ma_per_led)
+    spec_strip_ma = leds * SPEC_MA_PER_LED
+    worst_case_total_ma = spec_strip_ma + esp32_ma
+
+    psu_need_a = worst_case_total_ma * PSU_HEADROOM / 1000.0
+    recommended_psu_a = _next_standard(psu_need_a, PSU_SIZES_A)
+    if psu_need_a > PSU_SIZES_A[-1]:
+        warnings.append(
+            f"Required PSU current ({psu_need_a:.1f} A) exceeds the largest standard "
+            f"size in this table ({PSU_SIZES_A[-1]:.0f} A); use a larger supply or "
+            "split the strip into separately powered sections."
+        )
+
+    selected_psu_a = recommended_psu_a if psu_amps is None else float(psu_amps)
+    psu_ma = selected_psu_a * 1000.0
+    psu_is_small = selected_psu_a < recommended_psu_a - 1e-9
+    if psu_is_small:
+        warnings.append(
+            f"The {selected_psu_a:g} A supply is below the recommended "
+            f"{recommended_psu_a:g} A for 25% headroom; the firmware cap below keeps "
+            "the LEDs within it, but a larger supply is preferable."
+        )
+    if psu_ma < worst_case_total_ma - 1e-9:
+        warnings.append(
+            f"The {selected_psu_a:g} A supply is below the worst-case full-white draw "
+            f"({worst_case_total_ma / 1000:.2f} A including the ESP32). The firmware "
+            "cap reduces LED brightness to keep total draw below the supply rating; "
+            "a larger supply avoids dimming."
+        )
+
+    fuse_a = _next_standard(worst_case_total_ma * FUSE_HEADROOM / 1000.0, FUSE_SIZES_A)
+    fuse_exceeds_psu = fuse_a > selected_psu_a + 1e-9
+    if fuse_exceeds_psu:
+        warnings.append(
+            f"The next standard fuse ({fuse_a:g} A) exceeds the "
+            f"{selected_psu_a:g} A supply rating. Never fit a fuse larger than the "
+            "supply/wiring rating; use a supply with a higher rating or one with a "
+            "built-in current limit."
+        )
+
+    # Keep the PSU below its rating: ESP32 + a 500 mA system reserve, then round to
+    # a 500 mA step above the modelled full-white draw (capped by the PSU ceiling).
+    cap_ceiling_ma = psu_ma - esp32_ma - SYSTEM_RESERVE_MA
+    if cap_ceiling_ma <= 0:
+        warnings.append(
+            f"The {selected_psu_a:g} A supply leaves no current for LEDs after the "
+            f"{esp32_ma / 1000:.1f} A ESP32 budget and {SYSTEM_RESERVE_MA / 1000:.1f} A "
+            "reserve."
+        )
+        cap_ceiling_ma = 0.0
+    desired_cap_ma = _round_up(estimated_strip_ma + 500.0, 500.0)
+    max_current_ma = min(cap_ceiling_ma, desired_cap_ma)
+    full_white_clipped = estimated_strip_ma > max_current_ma + 1e-9
+    if full_white_clipped and cap_ceiling_ma > 0:
+        warnings.append(
+            f"Full-white draw ({estimated_strip_ma / 1000:.2f} A by the 18 mA/channel "
+            f"model) exceeds the safe firmware cap ({max_current_ma / 1000:.2f} A); "
+            "full white will be automatically dimmed. A larger PSU removes the cap."
+        )
+
+    feeds = max(1, math.ceil(leds / 60))
+    if leds > 60:
+        warnings.append(
+            f"Long run ({leds} LEDs): inject 5 V/GND at both ends and about every "
+            f"60 LEDs ({feeds} or more feed points); never feed the whole strip "
+            "through one thin end wire."
+        )
+
+    return Budget(
+        leds=leds,
+        lpd8806_drivers=drivers,
+        ma_per_channel=ma_per_channel,
+        idle_ma_per_led=idle_ma_per_led,
+        estimated_strip_ma=round(estimated_strip_ma, 1),
+        spec_strip_ma=round(spec_strip_ma, 1),
+        esp32_ma=round(esp32_ma, 1),
+        worst_case_total_ma=round(worst_case_total_ma, 1),
+        recommended_psu_a=recommended_psu_a,
+        selected_psu_a=selected_psu_a,
+        selected_psu_is_smaller_than_recommended=psu_is_small,
+        psu_has_headroom=selected_psu_a >= psu_need_a - 1e-9,
+        recommended_fuse_a=fuse_a,
+        fuse_exceeds_psu=fuse_exceeds_psu,
+        max_current_ma=max_current_ma,
+        cap_ceiling_ma=cap_ceiling_ma,
+        full_white_clipped=full_white_clipped,
+        power_injection_feeds=feeds,
+        warnings=warnings,
+    )
+
+
+def yaml_snippet(budget: Budget) -> str:
+    """Substitutions block to paste into esphome/lpd8806-string.yaml."""
+    return "\n".join(
+        [
+            "substitutions:",
+            f'  num_leds: "{budget.leds}"',
+            f'  ma_per_channel: "{budget.ma_per_channel:g}"',
+            f'  idle_ma_per_led: "{budget.idle_ma_per_led:g}"',
+            f'  max_current_ma: "{budget.max_current_ma:g}"',
+        ]
+    )
+
+
+def format_report(budget: Budget) -> str:
+    """Human-readable budget report."""
+    b = budget
+    lines = [
+        "LPD8806 LED string power budget",
+        "===============================",
+        f"LEDs:                         {b.leds}  (about {b.lpd8806_drivers} LPD8806 drivers)",
+        f"Firmware channel model:       {b.ma_per_channel:g} mA/channel + {b.idle_ma_per_led:g} mA idle per LED",
+        f"Estimated strip, full white:  {b.estimated_strip_ma / 1000:.2f} A  ({b.estimated_strip_ma:.0f} mA)",
+        f"Spec maximum, full white:     {b.spec_strip_ma / 1000:.2f} A  (60 mA/LED, both LEDs per driver on)",
+        f"ESP32 budget:                 {b.esp32_ma / 1000:.2f} A",
+        f"Worst-case total:             {b.worst_case_total_ma / 1000:.2f} A",
+        "",
+        f"Recommended 5 V PSU:          {b.recommended_psu_a:g} A  (25% headroom)",
+        f"Selected 5 V PSU:             {b.selected_psu_a:g} A",
+        f"Recommended fuse:             {b.recommended_fuse_a:g} A  (on the 5 V feed)",
+        f"Power injection feeds:        {b.power_injection_feeds}",
+        "",
+        f"Safe firmware cap:            {b.max_current_ma:.0f} mA  (LED strip only)",
+        f"  PSU ceiling for LED cap:    {b.cap_ceiling_ma:.0f} mA",
+        f"  Full white clipped by cap:  {'YES' if b.full_white_clipped else 'no'}",
+        "",
+        "YAML substitutions",
+        "------------------",
+        yaml_snippet(b),
+    ]
+    if b.warnings:
+        lines += ["", "Notes / warnings", "-----------------"]
+        lines += [f"  * {w}" for w in b.warnings]
+    return "\n".join(lines)
+
+
+def format_table() -> str:
+    """Markdown table for common LED counts (auto-selected PSU)."""
+    header = (
+        "| LEDs | LPD8806 ICs | Est. strip full white | Worst case incl. ESP32 | "
+        "PSU (≥25% headroom) | Fuse | Firmware cap |"
+    )
+    sep = "|---:|---:|---:|---:|---:|---:|---:|"
+    rows = [header, sep]
+    for leds in TABLE_LED_COUNTS:
+        b = calculate(leds)
+        rows.append(
+            f"| {leds} | {b.lpd8806_drivers} | {b.estimated_strip_ma / 1000:.2f} A | "
+            f"{b.worst_case_total_ma / 1000:.2f} A | 5 V / {b.recommended_psu_a:g} A | "
+            f"{b.recommended_fuse_a:g} A | {b.max_current_ma / 1000:.2f} A |"
+        )
+    return "\n".join(rows)
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    p = argparse.ArgumentParser(
+        description="Calculate LPD8806 strip current, PSU/fuse sizing and the ESPHome current cap.",
+    )
+    p.add_argument("--leds", type=int, default=60, help="number of RGB LEDs (default: 60)")
+    p.add_argument(
+        "--ma-per-channel",
+        type=float,
+        default=MA_PER_CHANNEL,
+        help=f"LED current per colour channel in mA (default: {MA_PER_CHANNEL:g})",
+    )
+    p.add_argument(
+        "--idle-ma",
+        type=float,
+        default=IDLE_MA_PER_LED,
+        help=f"idle current per LED in mA (default: {IDLE_MA_PER_LED:g})",
+    )
+    p.add_argument(
+        "--esp-ma",
+        type=float,
+        default=ESP32_MA,
+        help=f"ESP32 budget in mA (default: {ESP32_MA:g})",
+    )
+    p.add_argument(
+        "--psu-amps",
+        type=float,
+        default=None,
+        help="your 5 V PSU rating in A (default: auto-recommend with 25%% headroom)",
+    )
+    out = p.add_mutually_exclusive_group()
+    out.add_argument("--json", action="store_true", help="print machine-readable JSON")
+    out.add_argument("--yaml", action="store_true", help="print only the YAML substitutions")
+    out.add_argument("--table", action="store_true", help="print a Markdown table for common strips")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(sys.argv[1:] if argv is None else argv)
+    if args.table:
+        print(format_table())
+        return 0
+    try:
+        budget = calculate(
+            leds=args.leds,
+            ma_per_channel=args.ma_per_channel,
+            idle_ma_per_led=args.idle_ma,
+            psu_amps=args.psu_amps,
+            esp32_ma=args.esp_ma,
+        )
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(asdict(budget), indent=2))
+    elif args.yaml:
+        print(yaml_snippet(budget))
+    else:
+        print(format_report(budget))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
