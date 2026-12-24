@@ -1,49 +1,90 @@
-# LPD8806 6-Channel LED String — ESPHome controller
+# LPD8806 RGBWPY 6-Channel LED String — ESPHome controller
 
-ESPHome firmware for **10 × LPD8806 drivers with one 6-channel (6-in-1) LED per
-driver** (assumed **RGBWYUV / RGBWA+UV**: R, G, B, W, Y/amber, UV). It runs on
-either a **LOLIN S2 Mini (ESP32-S2)** or a **WEMOS/LOLIN D1 mini (ESP8266)** —
-pick the YAML file that matches the board you have.
+ESPHome firmware for **10 × LPD8806 drivers with one 6-channel LED per driver**.
+The LEDs are labeled **RGBWPY**:
+
+| Letter | Die | Wavelength / colour |
+|---|---|---|
+| R | Red | ~630 nm |
+| G | Green | ~520 nm |
+| B | Blue | ~460 nm |
+| W | White | phosphor white |
+| P | Purple / UV | ~395 nm (blacklight) |
+| Y | Yellow / amber | ~589 nm |
+
+It runs on either a **LOLIN S2 Mini (ESP32-S2)** or a **WEMOS/LOLIN D1 mini
+(ESP8266)** — pick the YAML file for the board you have.
 
 > **Status:** both board configs validate and compile with **ESPHome 2026.12.2**
-> (S2 Mini on ESP-IDF, D1 mini on ESP8266 Arduino); **not yet run on physical
-> hardware** in this repo. See [Verification](#verification).
+> (S2 Mini on ESP-IDF, D1 mini on ESP8266 Arduino), including an end-to-end
+> build that pulls the custom driver from the private GitHub repo. **Not yet run
+> on physical hardware** in this repo. See [Verification](#verification).
 >
-> **Channel meaning:** this project treats the six channels per LED as
-> `R, G, B, W, Y (amber/yellow), U (UV)`. If your LED's sixth die is not UV or
-> your fifth is not amber/yellow, tell me the exact die list and I’ll rename
-> /remap it. Physical channel order is configurable with `channel_order`.
+> **GitHub repo (private):** `ThomasDesloovere/lpd8806-string`. ESPHome pulls
+> the custom `lpd8806_hex` driver from it on every build — see
+> [Build from GitHub](#build-from-github-default).
+>
+> **Is this a complicated build?** The wiring is simple; the complexity lives in
+> the driver code, which is already written and pulled automatically. See
+> [Is this a complex build?](#is-this-a-complex-build).
 
 ## What you get
 
 - **One Home Assistant light (`LED String`)** with colour wheel, white channel
   (the dedicated W emitter), brightness, transitions and **15 effects** across
   the 10 LEDs.
-- **Amber Yellow Level** and **UV Level** sliders for the 5th and 6th emitters
-  (applied globals, scaled by master brightness; six-channel effects can drive
-  Y/UV per LED).
-- **Firmware current limiter across all six channels** (RGBW + Y + UV), unlike
-  ESPHome’s built-in four-channel `power_estimation`.
-- **Channel ID diagnostic effect** that steps R → G → B → W → Y → UV so you can
-  verify `channel_order` against your LED wiring.
+- **Yellow Amber Level** and **Purple UV Level** sliders for the Y and P
+  emitters (applied globally, scaled by master brightness; effects can drive
+  P/Y per LED).
+- **Firmware current limiter across all six channels** (RGBW + P + Y).
+- **Channel ID diagnostic effect**: steps R → G → B → W → P → Y so you can
+  verify `channel_order` against your LED/driver boards.
+- **Full Load effect**: all six emitters at 100 % for current measurement and
+  burn-in (the firmware cap still applies).
 - Buttons (Next Effect, Previous Effect, All Off), estimated LED current/power
   sensors, Wi-Fi signal, uptime and status.
 - Wi-Fi fallback AP + captive portal, encrypted API, encrypted ESPHome OTA.
-- Power-budget calculator for your exact LED count and PSU.
+- Power-budget calculator for other LED counts and PSUs.
 
-No FastLED or Arduino is needed on the S2 Mini: the driver is a small local
-ESPHome external component that uses ESPHome’s SPI bus (ESP-IDF or Arduino).
+No FastLED or Arduino is needed on the S2 Mini: the driver is a small ESPHome
+external component that uses ESPHome’s SPI bus (ESP-IDF or Arduino).
+
+## Is this a complex build?
+
+**The wiring is simple.** For the default build you need:
+
+1. A **5 V / 3 A PSU** through a **2 A fuse** feeding the 10 driver/LED boards
+   (5 V and GND, 20 AWG or thicker).
+2. **Two signal wires** from the MCU (data + clock) through a **74AHCT125 level
+   shifter** (one small 14-pin chip or breakout) to the first LPD8806.
+3. The 10 driver boards chained with **two wires per link**:
+   `SDO → SDI` and `SCLK0 → SCLK1` (usually labeled `DO→DI`, `CO→CI`).
+4. Each 6-in-1 LED's six cathodes wired to that driver's `OUT1..OUT6` and its
+   common anode to +5 V. (If your driver + LED boards are already assembled,
+   this is done for you.)
+5. **Common ground** and decoupling: 1000 µF + 100 nF at the input, 10 µF +
+   100 nF per LPD8806. No resistors or transistors are needed for direct drive
+   at 18 mA/channel.
+
+**The firmware is where the work was**, because stock ESPHome addressable lights
+only support four channels per pixel (RGBW) and cannot drive 6 bytes per
+LPD8806 with full colour semantics. That is solved once in the local
+`lpd8806_hex` component, which is pulled automatically from GitHub. After that
+your work is: edit `secrets.yaml`, pick the board YAML, flash. The only
+hardware-dependent unknowns are the channel order (verify with Channel ID) and
+whether your LEDs are bare high-power dies (see the warning in
+[Power budget](#power-budget)).
 
 ## The hardware this targets
 
-| Item | Assumption / default |
+| Item | Default / assumption |
 |---|---|
-| LEDs | **10 × 6-channel 6-in-1 LEDs** (assumed RGBWYUV), one per LPD8806 driver |
-| Drivers | **10 × LPD8806** in a chain, 6 constant-current outputs each (60 channels total) |
+| LEDs | **10 × RGBWPY 6-in-1 LEDs**, one per LPD8806 driver (60 channels total) |
+| Drivers | **10 × LPD8806** in a chain, six constant-current outputs each (18 mA nominal per channel) |
 | MCU (choose one) | **LOLIN S2 Mini** (`lpd8806-string-s2mini.yaml`) **or WEMOS/LOLIN D1 mini** (`lpd8806-string-d1mini.yaml`) |
-| Logic level | Both boards are 3.3 V; 74AHCT125 at 5 V shifts data/clock to 5 V |
+| Logic level | Both boards are 3.3 V; 74AHCT125 powered at 5 V shifts data/clock to 5 V |
 | LED supply | **5 V / 3 A** PSU, **2 A** fuse on the 5 V feed |
-| Decoupling | 100 nF + 10 µF at **each** LPD8806 VCC/GND, 1000 µF at the string input |
+| Decoupling | 100 nF + 10 µF at **each** LPD8806 VCC/GND, 1000 µF + 100 nF at the string input |
 | Firmware cap | `max_current_ma: 2000` (all six channels, LED-only) |
 | Data format | Clocked SPI mode 0, 2 MHz, 6 bytes per driver, 7-bit PWM per channel |
 
@@ -58,31 +99,33 @@ Both boards: `74AHCT125 1Y` → 100 Ω → first LPD8806 `SDI` (strip `DI`), `2Y
 100 Ω → first LPD8806 `SCLK1` (strip `CI`), `VCC` pin 14 → +5 V rail, `GND` pin 7
 → common ground, all `OE#` pins (1, 4, 10, 13) → GND, unused inputs `3A` (9) and
 `4A` (12) → GND. The LEDs must be wired **common-anode** to +5 V with their
-cathodes on `OUT1..OUT6` (LPD8806 sinks current). See [`docs/wiring.md`](docs/wiring.md)
-and the diagram:
+cathodes on `OUT1..OUT6` (LPD8806 sinks current). See
+[`docs/wiring.md`](docs/wiring.md) and the diagram:
 
 ![Wiring diagram](docs/wiring.svg)
 
 > **Not a normal RGB strip:** a standard LPD8806 strip puts two RGB LEDs (2 × 3
-> channels) on each driver. Your setup puts **one 6-channel LED on all six
-> outputs** of each driver — the firmware in this project is built for that.
+> channels) on each driver. Your setup puts **one RGBWPY 6-channel LED on all
+> six outputs** of each driver — this firmware is built for that.
 
-## Why a custom component?
+## Why a custom driver? Does it need GitHub?
 
-An LPD8806 always consumes **6 bytes per driver** (`OUT1..OUT6`). With one
-6-channel LED per driver, that is 10 pixels × 6 channels = 60 channels. ESPHome’s
-stock addressable light model (`AddressableLight` / `Color`) carries at most
-**four** channels (RGBW) per pixel, and FastLED supports only 3 bytes per pixel
-for LPD8806. So [`esphome/components/lpd8806_hex/`](esphome/components/lpd8806_hex/)
-adds a purpose-built platform that:
+Yes, the custom **`lpd8806_hex`** driver is required. An LPD8806 always consumes
+**6 bytes per driver** (`OUT1..OUT6`), and with one 6-channel LED per driver
+that is 10 pixels × 6 channels = 60 channels. ESPHome’s stock addressable light
+model (`AddressableLight` / `Color`) carries at most **four** channels (RGBW)
+per pixel, and `fastled_spi` maps LPD8806 to only 3 bytes per pixel.
+
+[`esphome/components/lpd8806_hex/`](esphome/components/lpd8806_hex/) adds a
+purpose-built platform that:
 
 1. Presents **10 addressable RGBW pixels** to ESPHome/Home Assistant (all 15
    effects, normal colour and white control, transitions, restore state).
-2. Keeps **Y (amber/yellow) and UV** as extra per-LED channels:
-   - two global number entities give a uniform Y/UV wash for manual/native
+2. Keeps **P (purple/UV)** and **Y (yellow/amber)** as extra per-LED channels:
+   - two global number entities give a uniform P/Y wash for manual/native
      effects;
-   - custom effects can set per-pixel Y/UV with
-     `esphome::lpd8806_hex::set_extra(it, index, y, uv)`.
+   - custom effects can set per-pixel P/Y with
+     `esphome::lpd8806_hex::set_extra(it, index, yellow, purple)`.
 3. Applies gamma + master brightness to all six channels, enforces
    `max_current_ma` across all 60 channels before every frame, maps semantic
    channels to physical `OUT1..OUT6` using `channel_order`, and sends 6 bytes per
@@ -91,37 +134,105 @@ adds a purpose-built platform that:
 The component uses only ESPHome’s public `AddressableLight`, `Number` and `SPI`
 APIs and was compiled for both ESP32-S2 (ESP-IDF) and ESP8266 (Arduino).
 
-## Quick start
+## Build from GitHub (default)
 
-Requirements: **ESPHome 2026.12 or newer**, Python 3 for the helper script, and
-the external component already included in this repo (no download needed).
+The repo is under your GitHub account as a **private repository**:
+`https://github.com/ThomasDesloovere/lpd8806-string`.
+
+[`esphome/packages/common.yaml`](esphome/packages/common.yaml) does **not** rely on
+a local copy of the driver. It tells ESPHome to clone/pull the repo and load
+`esphome/components/lpd8806_hex` from it:
+
+```yaml
+external_components:
+  - source:
+      type: git
+      url: https://github.com/ThomasDesloovere/lpd8806-string.git
+      ref: main
+      path: esphome/components
+      username: !secret github_username
+      password: !secret github_token
+    components: [lpd8806_hex]
+    refresh: always          # fetch the latest driver code on every build
+```
+
+Because the repo is private, ESPHome needs a **GitHub Personal Access Token
+(PAT)** with read access:
+
+- **Fine-grained PAT (recommended):** GitHub → Settings → Developer settings →
+  Personal access tokens → Fine-grained tokens → Generate new token. Repository
+  access: **Only select repositories → `lpd8806-string`**. Permissions:
+  **Contents → Read-only**. Nothing else is needed.
+- **Or classic PAT:** scope `repo`.
+- Put it in `secrets.yaml` as `github_token`; `github_username` is
+  `ThomasDesloovere`. Never commit `secrets.yaml` (it is git-ignored).
+
+### Option A — ESPHome Dashboard (Home Assistant add-on)
+
+You only need the YAML configuration locally; the driver source is fetched from
+GitHub when you build.
+
+1. In the ESPHome Dashboard config directory, create:
+   - `lpd8806-string-s2mini.yaml` **or** `lpd8806-string-d1mini.yaml` (from this
+     repo's `esphome/` folder),
+   - `packages/common.yaml` (from `esphome/packages/common.yaml`),
+   - `secrets.yaml` (copy `esphome/secrets.example.yaml`): Wi-Fi credentials,
+     `api_encryption_key`, fallback password, `github_username`, `github_token`.
+2. Open the board YAML in ESPHome, click **Validate**, then **Install** →
+   **Wirelessly** (or plug USB for the first flash).
+3. The build log shows ESPHome cloning `https://github.com/ThomasDesloovere/lpd8806-string`
+   and compiling `lpd8806_hex` from that checkout. With `refresh: always`, each
+   build checks GitHub for the latest `main`.
+
+### Option B — command line on your computer
 
 ```sh
-# 1. Install ESPHome (skip if you use the Home Assistant add-on / existing env)
+git clone https://github.com/ThomasDesloovere/lpd8806-string.git
+cd lpd8806-string
+
 python3 -m venv .venv && . .venv/bin/activate
 pip install -U "esphome>=2026.12.0"
 
-# 2. Create secrets
 cd esphome
 cp secrets.example.yaml secrets.yaml
-python3 -c "import base64, os; print(base64.b64encode(os.urandom(32)).decode())"
-#    Paste the key into secrets.yaml as api_encryption_key, and set Wi-Fi credentials.
+# edit secrets.yaml: Wi-Fi, API key, fallback password, github_username + github_token
+python3 -c "import base64, os; print(base64.b64encode(os.urandom(32)).decode())"  # API key
 
-# 3. Pick the file for the board you have:
-#    LOLIN S2 Mini (ESP32-S2):
+# Pick the file for your board:
 esphome config lpd8806-string-s2mini.yaml
 esphome run lpd8806-string-s2mini.yaml
-#    WEMOS/LOLIN D1 mini (ESP8266):
-# esphome config lpd8806-string-d1mini.yaml
-# esphome run lpd8806-string-d1mini.yaml
+# or
+esphome config lpd8806-string-d1mini.yaml
+esphome run lpd8806-string-d1mini.yaml
 ```
+
+The first build downloads the repo into ESPHome's cache
+(`~/.cache/esphome/external_components/...`); because `refresh: always` is set,
+later builds re-check `main` and recompile if the driver changed. You can also
+delete the cache if you ever need a clean re-pull.
+
+> **Local development only:** if you are editing the driver and want to test it
+> before pushing, replace the `external_components:` block in
+> `esphome/packages/common.yaml` with:
+> ```yaml
+> external_components:
+>   - source:
+>       type: local
+>       path: components
+>     components: [lpd8806_hex]
+> ```
+> Push your driver changes to `main` before switching back to the GitHub source.
+> Builds without GitHub access will fail at the clone step; the PAT is only
+> needed for this component pull (never commit it).
+
+### Flashing notes
 
 - **S2 Mini:** connect USB-C; select the `/dev/ttyACM*` (Linux/macOS) or `COMx`
   port. Logs use USB CDC (`logger.hardware_uart: USB_CDC`). If esptool cannot
-  connect automatically, hold **0/BOOT**, tap **RST**, then release and retry.
+  connect automatically, hold **0/BOOT**, tap **RST**, release **0**, and retry.
 - **D1 mini:** connect USB; install the CH340 driver if needed; select
   `/dev/ttyUSB*` or the COM port. `restore_from_flash: true` is set so light
-  state and the Amber/UV sliders survive a power cycle.
+  state and the Yellow/Purple sliders survive a power cycle.
 - **Do not connect the external 5 V rail to the board while USB is plugged in.**
   Flash over USB, unplug it, then power the board from the fused 5 V rail (or
   keep USB for bench tests and power only the LEDs from the PSU with common
@@ -129,56 +240,58 @@ esphome run lpd8806-string-s2mini.yaml
 - **Both configs use `name: lpd8806-string`.** Flash whichever board you are
   using; don’t run both on the same network with that name at once (change
   `name`/`friendly_name` if you want both online).
-
-Home Assistant normally discovers the device automatically. Add it under
-**Settings → Devices & services → ESPHome** with the API key from `secrets.yaml`.
-If Wi-Fi fails, join the fallback AP **`lpd8806-string Fallback`** (password in
-`secrets.yaml`) and use the captive portal. OTA updates use the same API key via
-encrypted ESPHome OTA (`esphome run ...` from `esphome/`).
+- Home Assistant normally discovers the device automatically. Add it under
+  **Settings → Devices & services → ESPHome** with the API key from
+  `secrets.yaml`. If Wi-Fi fails, join the fallback AP **`lpd8806-string Fallback`**
+  (password in `secrets.yaml`) and use the captive portal. OTA updates use the
+  same API key via encrypted ESPHome OTA.
 
 ## Configure it for your build
 
-All user settings are `substitutions:` at the top of the board file
-([S2 Mini](esphome/lpd8806-string-s2mini.yaml) / [D1 mini](esphome/lpd8806-string-d1mini.yaml)):
+All user settings are `substitutions:` at the top of the board file:
+[S2 Mini](esphome/lpd8806-string-s2mini.yaml) / [D1 mini](esphome/lpd8806-string-d1mini.yaml).
 
 | Substitution | S2 Mini default | D1 mini default | Meaning |
 |---|---|---|---|
 | `name` | `lpd8806-string` | `lpd8806-string` | Hostname / mDNS name (lowercase, no spaces). |
 | `friendly_name` | `LPD8806 Hex String` | `LPD8806 Hex String` | Display name in Home Assistant. |
 | `num_leds` | `"10"` | `"10"` | Number of 6-channel LEDs (= number of LPD8806 drivers). |
-| `data_pin` | `GPIO11` | `GPIO13` | ESP32-S2 GPIO11 (IO11) / ESP8266 GPIO13 (D7) → 74AHCT125 `1A`. |
-| `clock_pin` | `GPIO7` | `GPIO14` | ESP32-S2 GPIO7 (IO7) / ESP8266 GPIO14 (D5) → 74AHCT125 `2A`. |
+| `data_pin` | `GPIO11` | `GPIO13` | ESP32-S2 IO11 / ESP8266 D7 (GPIO13) → 74AHCT125 `1A`. |
+| `clock_pin` | `GPIO7` | `GPIO14` | ESP32-S2 IO7 / ESP8266 D5 (GPIO14) → 74AHCT125 `2A`. |
 | `data_rate` | `2MHz` | `2MHz` | Lower to `1MHz`/`500kHz` if data is unreliable on long wires. |
-| `channel_order` | `RGBWYU` | `RGBWYU` | Semantic → physical mapping for `OUT1..OUT6` (see below). |
+| `channel_order` | `RGBWPY` | `RGBWPY` | Semantic → physical mapping for `OUT1..OUT6` (see below). |
 | `ma_per_channel` | `"18.0"` | `"18.0"` | Current model per channel; measure and calibrate. |
 | `idle_ma_per_led` | `"1.0"` | `"1.0"` | Idle estimate per LED. |
 | `max_current_ma` | `"2000"` | `"2000"` | LED-only cap across all six channels. |
 
-Shared entities, effects and the component config live in
+Shared entities, effects and the component source definition live in
 [`esphome/packages/common.yaml`](esphome/packages/common.yaml). Board files add
 the MCU platform, logger and pins, and include `packages/common.yaml`.
 
-### Channel order — verify with “Channel ID”
+### Channel order — matches RGBWPY, verify with “Channel ID”
 
 `channel_order` lists what is physically connected to LPD8806 outputs
 **OUT1, OUT2, OUT3, OUT4, OUT5, OUT6**, in that order. Letters:
-`R`=red, `G`=green, `B`=blue, `W`=white, `Y`=yellow/amber, `U`=UV. The default
-`RGBWYU` assumes OUT1=R, OUT2=G, OUT3=B, OUT4=W, OUT5=Y, OUT6=UV.
+`R`=red, `G`=green, `B`=blue, `W`=white, `P`=purple/UV (395 nm), `Y`=yellow/amber
+(589 nm). The default **`RGBWPY`** assumes your PCB follows its label order:
+OUT1=R, OUT2=G, OUT3=B, OUT4=W, OUT5=P, OUT6=Y.
 
-1. Flash with `channel_order: RGBWYU`.
+1. Flash with `channel_order: RGBWPY`.
 2. Turn the light on and select the **Channel ID** effect. It cycles through six
-   1.2 s slots, 0.9 s on + 0.3 s gap per slot, in this order:
-   **R, G, B, W, Y, UV**.
+   1.2 s slots, 0.9 s on + 0.3 s gap, in this order:
+   **R, G, B, W, P, Y**.
 3. Note which emitter actually lights in each slot. Example: if slot “R” lights
    the green die and slot “G” lights the red die, the LED board is wired
-   OUT1=G, OUT2=R — so write `channel_order: GRBWYU`.
-4. UV is faint or nearly invisible to the eye. Verify it with a phone camera
-   (many show violet) or a fluorescent/white paper target, and don’t stare into
+   OUT1=G, OUT2=R — so write `channel_order: GRBWPY`.
+4. **P** is near-UV and only faintly visible violet. Verify it with a phone
+   camera (many show violet) or fluorescent/white paper, and don’t stare into
    the emitter.
+5. If your PCB order differs entirely, e.g. OUT1..OUT6 = R,G,B,W,Y,P, use
+   `RGBWYP` instead.
 
-If the LEDs are wired OUT1..OUT6 = R, G, B, W, Y, UV, no change is needed. The
-semantic fifth/sixth channels are treated as amber/yellow and UV; if your LED
-uses different dies, tell me their names/order and I’ll adjust presets/labels.
+If the PCB label order also equals the physical OUT1..OUT6 wiring, no change is
+needed. If not, only `channel_order` changes — the sliders and effects still
+address P and Y correctly.
 
 ### Power budget
 
@@ -192,12 +305,10 @@ uses different dies, tell me their names/order and I’ll adjust presets/labels.
 | Recommended PSU (≥ 25 % headroom) | **5 V / 3 A** |
 | Fuse on the 5 V feed | **2 A** |
 | Firmware LED cap (`max_current_ma`) | **2000 mA** |
-| Default full white at 100 % brightness | ~1.09 A (below the cap; not clipped) |
+| Default full load at 100 % brightness | ~1.09 A (below the cap; not clipped) |
 
 The 2 A fuse protects the 5 V feed and is below the 3 A PSU rating. The firmware
 cap of 2 A leaves 0.5 A for the MCU inside the 3 A supply.
-
-Use the calculator for other LED counts or PSUs:
 
 ```sh
 python3 tools/power_budget.py                     # 10 LEDs, default PSU 3 A
@@ -206,7 +317,7 @@ python3 tools/power_budget.py --leds 10 --yaml    # paste-ready substitutions
 python3 tools/power_budget.py --table
 ```
 
-| LEDs | LPD8806 ICs | Est. strip full white | Worst case incl. MCU | PSU (≥25% headroom) | Fuse | Firmware cap |
+| LEDs | LPD8806 ICs | Est. strip full load | Worst case incl. MCU | PSU (≥25% headroom) | Fuse | Firmware cap |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 1 | 0.11 A | 0.62 A | 5 V / 2 A | 1 A | 1.00 A |
 | 5 | 5 | 0.55 A | 1.10 A | 5 V / 2 A | 1.5 A | 1.00 A |
@@ -215,40 +326,40 @@ python3 tools/power_budget.py --table
 | 30 | 30 | 3.27 A | 4.10 A | 5 V / 6 A | 5 A | 4.00 A |
 
 If you give the script a smaller PSU than it recommends, it lowers the firmware
-cap so the LEDs stay inside the PSU budget and warns you that full white will be
-dimmed automatically. The script also flags fuses above the PSU rating and
+cap so the LEDs stay inside the PSU budget and warns that full brightness will
+be dimmed automatically. It also flags fuses above the PSU rating and
 recommends power injection (about every 20 six-channel LEDs; both ends on longer
-runs). If a 30-LED run has to stay on one feed, use thick wire and verify there
-is no colour shift at the far end.
+runs).
 
-> **High-power LED warning:** many 6-in-1 stage LEDs are rated at 1 W or more
-> **per die** and need 300–700 mA per channel. An LPD8806 in its default
-> constant-current mode only sinks **18 mA per channel** (≈ 1/20 of that). The
-> LEDs will light, but not at full power. Use the LPD8806 in external-driver
-> mode with suitable transistor/MOSFET drivers (or a different constant-current
-> driver) if you need the LED’s rated current; this project only changes the
-> firmware, not the hardware current. Also check that your LEDs are common-anode
-> and that `PMODE` on each LPD8806 is high or floating (six independent outputs);
-> `PMODE = 0` pairs OUT1/OUT2, OUT3/OUT4 and OUT5/OUT6.
+> **High-power LED warning:** 6-in-1 stage LEDs are often rated at several watts
+> **per die** and need hundreds of mA per channel. An LPD8806 in default
+> constant-current mode supplies only **18 mA per channel**. The LEDs will light,
+> but not at full rated power. Use external drivers (LPD8806 `OMOD=0` mode with
+> suitable transistors/MOSFETs, or a different constant-current driver board) if
+> you need the full LED rating. Also confirm the LEDs are **common-anode** and
+> that `PMODE` on every LPD8806 is high or floating (six independent outputs);
+> `PMODE = 0` pairs OUT1/OUT2, OUT3/OUT4 and OUT5/OUT6 and breaks the
+> 6-bytes-per-driver layout.
 
 ## Home Assistant entities
 
 | Entity | Type | Notes |
 |---|---|---|
 | LED String | Light (RGBW) | Colour wheel + white slider + brightness + 15 effects. Boots OFF; restores colour/brightness/effect; first turn-on runs **Aurora**. |
-| Amber Yellow Level | Number 0–100 % | Global intensity of the Y/amber emitter for manual mode and native/RGBW effects. Scaled by master brightness/gamma. Persisted. |
-| UV Level | Number 0–100 % | Same for the UV emitter. Persisted. |
+| Yellow Amber Level | Number 0–100 % | Global intensity of the Y (yellow/amber) emitter for manual mode and native/RGBW effects. Scaled by master brightness/gamma. Persisted. |
+| Purple UV Level | Number 0–100 % | Global intensity of the P (purple/UV, 395 nm) emitter. Scaled the same way. Persisted. |
 | Next Effect / Previous Effect / All Off | Buttons | Cycle effects (turns the light on) / turn all channels off. |
 | Estimated LED Current | Sensor (mA) | Last transmitted frame, all six channels + idle, after limiting. |
 | Estimated LED Power | Sensor (W) | LED estimate only at nominal 5.0 V; excludes MCU and PSU losses. |
 | WiFi Signal / Uptime / Status | Diagnostics | Standard connectivity entities. |
 
-Turning the main light off turns **all** channels off (including Y/UV sliders).
-The Amber/UV sliders stay at their stored values for the next turn-on.
+Turning the main light off turns **all** channels off (including the P/Y
+sliders). The Yellow/Purple sliders stay at their stored values for the next
+turn-on.
 
 ### Effects
 
-| Effect | Type | Y/UV behaviour | Description |
+| Effect | Type | P/Y behaviour | Description |
 |---|---|---|---|
 | Aurora | RGBW lambda | Global sliders add | Default first-run effect: slow teal/violet/green curtains. |
 | Rainbow | native `addressable_rainbow` | Global sliders add | One colour wheel across the 10 LEDs. |
@@ -259,17 +370,18 @@ The Amber/UV sliders stay at their stored values for the next turn-on.
 | Theater Chase | RGBW lambda | Global sliders add | Classic 1-in-3 marquee in the active RGBW colour. |
 | Comet | RGBW lambda | Global sliders add | Bright head + fading tail in the active RGBW colour. |
 | Candy Cane | RGBW lambda | Global sliders add | Red / warm-white bands (uses W + RGB). |
-| Golden Hour | 6-channel lambda | Drives Y per LED | Warm amber/yellow waves using the dedicated Y emitter. |
-| UV Wave | 6-channel lambda | Drives UV per LED | Blacklight curtains on UV + faint violet-blue glow. |
-| Hex Wave | 6-channel lambda | Drives Y + UV per LED | All six emitters moving in different sine phases. |
-| Ember | 6-channel lambda | Drives Y per LED (UV=0) | Warm rolling flames with W glints. |
-| Full Load | 6-channel lambda | All channels at 100 % | Burn-in / current-measurement test: RGBW + Y + UV all full (cap still applies). |
-| Channel ID | 6-channel lambda | Drives Y + UV per LED | Diagnostic: cycles R → G → B → W → Y → UV. |
+| Golden Hour | 6-channel lambda | Drives Y per LED | Warm yellow/amber waves using the dedicated Y emitter. |
+| UV Wave | 6-channel lambda | Drives P per LED | Blacklight curtains on the P (purple/UV) emitter + faint violet glow. |
+| Hex Wave | 6-channel lambda | Drives Y + P per LED | All six emitters moving in different sine phases. |
+| Ember | 6-channel lambda | Drives Y per LED (P=0) | Warm rolling flames with W glints. |
+| Full Load | 6-channel lambda | All channels at 100 % | Burn-in / current-measurement test: RGBW + P + Y all full (cap still applies). |
+| Channel ID | 6-channel lambda | Drives Y + P per LED | Diagnostic: cycles R → G → B → W → P → Y. |
 
-When a 6-channel effect runs it supplies Y/UV per pixel and the global Amber/UV
-sliders are ignored; switching back to manual mode, a native effect or an RGBW
-effect restores the global sliders. `initial_state.effect` is set to **Aurora**
-(restore state keeps whatever effect was last active, but always boots OFF).
+When a 6-channel effect runs it supplies P/Y per pixel and the global
+Yellow/Purple sliders are ignored; switching back to manual mode, a native
+effect or an RGBW effect restores the global sliders. `initial_state.effect` is
+set to **Aurora** (restore state keeps whatever effect was last active, but
+always boots OFF).
 
 ## Project layout
 
@@ -282,7 +394,7 @@ lpd8806-string/
 │   ├── lpd8806-string-s2mini.yaml   # LOLIN S2 Mini (ESP32-S2), ESP-IDF
 │   ├── lpd8806-string-d1mini.yaml   # WEMOS/LOLIN D1 mini (ESP8266), Arduino
 │   ├── packages/common.yaml         # shared light, numbers, effects, sensors, buttons
-│   ├── components/lpd8806_hex/      # local external component (Python + C++)
+│   ├── components/lpd8806_hex/      # driver source (pulled from GitHub at build time)
 │   │   ├── __init__.py
 │   │   ├── light.py                 # platform schema + codegen
 │   │   ├── lpd8806_hex.h
@@ -325,41 +437,39 @@ Performed in this workspace (December 2026, ESPHome 2026.12.2):
   3.1.2-esphome.5:
   - Flash: **42.7 %** (445,816 / 1,044,464 bytes)
   - Static RAM: **38.9 %** (31,844 / 81,920 bytes)
-- Generated `main.cpp` inspected for both: `Lpd8806HexLight(10)`,
-  `set_channel_order(0,1,2,3,4,5)` (RGBWYU), 2 MHz SPI, 18 mA/channel, 1 mA idle,
+- **GitHub source pull:** both configs were rebuilt with `external_components`
+  set to `type: git` against the private repo using a read-only PAT; ESPHome
+  cloned the repo and compiled the driver from that checkout.
+- Generated `main.cpp` inspected: `Lpd8806HexLight(10)`,
+  `set_channel_order(0,1,2,3,4,5)` (RGBWPY), 2 MHz SPI, 18 mA/channel, 1 mA idle,
   2000 mA cap, number callbacks and the custom lambda helpers all compiled.
 - `python3 -m unittest discover -s tools`: **10 tests pass**.
 
-**Not verified on hardware:** no S2 Mini, D1 mini, LPD8806 board or 6-in-1 LED is
-attached to this workspace, so LED output, actual channel order, UV emission,
+**Not verified on hardware:** no S2 Mini, D1 mini, LPD8806 board or RGBWPY LED
+is attached to this workspace, so LED output, actual channel order, UV emission,
 power draw, thermal behaviour, runtime heap and USB flashing are unverified.
 Treat the first power-up as bring-up and follow
 [`docs/wiring.md` §5](docs/wiring.md#5-bring-up-procedure).
 
 ## Limitations and notes
 
-- **Board choice:** the two tested targets are **LOLIN S2 Mini (ESP32-S2)** and
-  **WEMOS/LOLIN D1 mini (ESP8266)**. For another ESP32/ESP8266 board, add a YAML
-  with its `esp32:`/`esp8266:` block, logger and safe pins, keeping
-  `packages/common.yaml`. The custom component currently supports ESP32 and
-  ESP8266 via ESPHome’s `spi` component (not RP2040/etc.). Note the “D1 mini” is
-  an **ESP8266**, not an ESP32; an ESP32 “D1 mini”-style board is a different
-  target and would need its own board block/pins.
+- **Board choice:** the tested targets are **LOLIN S2 Mini (ESP32-S2)** and
+  **WEMOS/LOLIN D1 mini (ESP8266)**. The “D1 mini” is an **ESP8266**, not an
+  ESP32; an ESP32 board in D1 mini form factor is a different target and needs
+  its own board block/pins. The custom component supports ESP32 and ESP8266 via
+  ESPHome’s `spi` component.
 - **S2 Mini RAM:** static DRAM is at 70.4 % with ESP-IDF. If you see low-heap
-  warnings and do not need the fallback AP, you can drop `captive_portal` and the
-  `wifi.ap` block; a local `web_server` is not included by default (it added
-  ~46 KB flash and some runtime heap; add it if you want a browser UI). The D1
-  mini build has much more headroom.
-- **UV safety:** UV emitters in 6-in-1 LEDs are typically 395–405 nm and can be
-  intense at close range. Don’t look directly into them, keep them away from
-  eyes/skin for prolonged periods, and use them behind a diffuser or shield.
+  warnings and do not need the fallback AP, drop `captive_portal` and the
+  `wifi.ap` block. No local web server is included by default (it added ~46 KB
+  flash and some runtime heap). The D1 mini build has much more headroom.
+- **UV safety:** the P emitter is violet/near-UV (395 nm class) and can be
+  intense at close range. Don’t look directly into it, keep it away from
+  eyes/skin for prolonged periods, and use a diffuser/shield.
 - **7-bit PWM:** LPD8806 has 128 levels per channel; slow fades can show slight
   steps. This is a hardware limit.
-- **White balance / colour calibration:** no `color_correct` is exposed; gamma
-  is 2.8. Change the `gamma_correct` or edit the component if you need
-  per-channel calibration.
-- **No web UI by default:** control is via Home Assistant/API, the physical
-  buttons/automations, or logs. To add the optional local browser UI, add:
+- **Colour calibration:** no `color_correct` is exposed; gamma is 2.8. Edit the
+  component if you need per-channel calibration.
+- **Optional local web UI:** add to a board file or the common package:
   ```yaml
   web_server:
     port: 80
@@ -368,6 +478,10 @@ Treat the first power-up as bring-up and follow
     ota: false       # keep the plaintext /update endpoint disabled
   ```
   It is unauthenticated HTTP on your LAN; don’t expose it to the internet.
+- **GitHub token:** `secrets.yaml` (including `github_token`) is git-ignored. If
+  the token expires or lacks repo read access, ESPHome will fail at the
+  `external_components` clone step; generate a new read-only PAT and update
+  `secrets.yaml`.
 - **License:** MIT (see [`LICENSE`](LICENSE)).
 
 ## Sources and further reading
@@ -376,16 +490,17 @@ Treat the first power-up as bring-up and follow
   six constant-current outputs, 18 mA default, VCC 3.3–5.5 V, 20 MHz clock,
   `PMODE` (independent vs paired outputs), `OMODE`.
 - [Adafruit LPD8806 strip guide](https://learn.adafruit.com/digital-led-strip?view=all) —
-  protocol details, SPI mode 0, timing, wire colours and input-end warnings.
+  protocol details, SPI mode 0, timing, input-end warnings.
 - [Adafruit LPD8806 library](https://github.com/adafruit/LPD8806) — data order per
   chip, latch/reset zero bytes, SPI mode 0 at 2 MHz.
-- [ESPHome SPI bus](https://esphome.io/components/spi/) and
-  [Light component](https://esphome.io/components/light/) documentation —
-  `SPIDevice`, `AddressableLight`, effects and colour modes.
+- [ESPHome SPI bus](https://esphome.io/components/spi/),
+  [External components](https://esphome.io/components/external_components/) and
+  [Light component](https://esphome.io/components/light/) documentation.
 - [WEMOS LOLIN S2 Mini](https://www.wemos.cc/en/latest/s2/s2_mini.html) and
-  [D1 mini](https://www.wemos.cc/en/latest/d1/d1_mini.html) product pages;
+  [D1 mini](https://www.wemos.cc/en/latest/d1/d1_mini.html);
   [LOLIN S2 Mini pinout](https://chiptron.eu/pinouts/lolin-s2-mini-pinout) and
   [Arduino S2 Mini pins](https://github.com/espressif/arduino-esp32/blob/master/variants/lolin_s2_mini/pins_arduino.h).
-- [6-in-1 RGBWYUV LED example product listing](https://www.aliexpress.com/item/1005002605090921.html)
-  and [RGBWA+UV stage LED documentation](https://www.blizzardpro.com/products/lb-hex-unplugged)
-  for the six-channel die naming convention.
+- RGBWPY 6-in-1 naming and wavelengths:
+  [SUPERCAN B4206 (RGBW+P+Y, P = 395 nm UV, Y = 589 nm amber)](https://www.supercanlight.com/led-bar-b4205-b4206),
+  [BEAMZ JB60R (Red, Green, Blue, White, Purple, Yellow)](https://stage-one.co.za/product/beamz-jb60r-led-jelly-ball-6x-1w-rgbwpy)
+  and [XMLITE BP60 RGBWPY 6-in-1](https://xmlitelighting.com/products/par-lights-12-high-brightness-7w-led-beads-rgbwpy-6-in-1-bp60).

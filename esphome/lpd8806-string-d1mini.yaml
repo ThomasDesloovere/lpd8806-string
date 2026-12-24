@@ -1,6 +1,7 @@
 # LPD8806 6-channel LED string — WEMOS/LOLIN D1 mini (ESP8266) build
 #
-# 10 x LPD8806 drivers, each driving ONE 6-channel LED (assumed RGBWYUV).
+# 10 x LPD8806 drivers, each driving ONE 6-channel LED labeled RGBWPY
+# (R, G, B, W, P = purple/UV ~395 nm, Y = yellow/amber ~589 nm).
 # Shared entities/effects: packages/common.yaml. Wiring: docs/wiring.md.
 # Default pins: GPIO13 = D7/MOSI (data), GPIO14 = D5/SCLK (clock) — the ESP8266 hardware SPI pins.
 # The D1 mini is an ESP8266 (not ESP32): use this file, not the S2 Mini file.
@@ -12,7 +13,7 @@ substitutions:
   data_pin: GPIO13          # D7 / hardware MOSI -> 74AHCT125 1A -> first LPD8806 SDI/DI
   clock_pin: GPIO14         # D5 / hardware SCLK -> 74AHCT125 2A -> first LPD8806 SCLK/CI
   data_rate: 2MHz           # LPD8806 rated to 20 MHz; 2 MHz is robust on wires. Try 1MHz if flaky.
-  channel_order: RGBWYU     # OUT1..OUT6 = R,G,B,W,Y(amber),UV. Verify with the "Channel ID" effect.
+  channel_order: RGBWPY     # OUT1..OUT6 = R,G,B,W,P(purple/UV),Y(yellow/amber). Verify with "Channel ID".
   ma_per_channel: "18.0"    # LPD8806 datasheet nominal constant current; measure and adjust
   idle_ma_per_led: "1.0"
   max_current_ma: "2000"    # LED-only ceiling across all 6 channels; 5 V / 3 A PSU covers LEDs + ESP32
@@ -22,7 +23,7 @@ packages:
 
 esp8266:
   board: d1_mini
-  restore_from_flash: true  # Keep light state + Amber/UV sliders across power cycles
+  restore_from_flash: true  # Keep light state + Yellow/Purple sliders across power cycles
 
 logger:
   level: INFO               # UART0 via the D1 mini's USB-serial chip

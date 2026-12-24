@@ -4,7 +4,7 @@
 LPD8806 facts used here (see docs/wiring.md for sources):
   * one LPD8806 has six constant-current outputs, each nominally 18 mA
   * one 6-in-1 LED per driver therefore uses all six outputs
-    (default interpretation: R, G, B, W, Y/amber, UV)
+    (PCB label RGBWPY: R, G, B, W, P = purple/UV ~395 nm, Y = yellow/amber ~589 nm)
   * a conservative channel rating is 20 mA (Adafruit rates LPD8806 strips at
     120 mA per 2-LED segment = 60 mA per 3-channel LED = 20 mA/channel)
   * quiescent draw is not specified per LED; the firmware model uses 1 mA/LED

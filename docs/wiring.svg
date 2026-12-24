@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="930" viewBox="0 0 1600 930" role="img" aria-labelledby="diagram-title diagram-desc">
   <title id="diagram-title">LPD8806 6-channel LED string wiring and power diagram</title>
-  <desc id="diagram-desc">LOLIN S2 Mini (ESP32-S2) or D1 mini (ESP8266) drives ten LPD8806 drivers, each connected to one 6-channel RGBWYUV LED, through a 74AHCT125 level shifter. Data (IO11 on S2 Mini, D7/GPIO13 on D1 mini) goes to 1A and 1Y through a 100 ohm resistor to SDI; clock (IO7 on S2 Mini, D5/GPIO14 on D1 mini) goes to 2A and 2Y through a 100 ohm resistor to SCLK. A 5 V 3 A PSU feeds the string through a 2 A fuse. MCU, level shifter, drivers and PSU share ground. A 1000 microfarad capacitor sits across the 5 V and ground rails at the string input.</desc>
+  <desc id="diagram-desc">LOLIN S2 Mini (ESP32-S2) or D1 mini (ESP8266) drives ten LPD8806 drivers, each connected to one RGBWPY 6-channel LED (R,G,B,W,P=purple/UV,Y=yellow/amber), through a 74AHCT125 level shifter. Data (IO11 on S2 Mini, D7/GPIO13 on D1 mini) goes to 1A and 1Y through a 100 ohm resistor to SDI; clock (IO7 on S2 Mini, D5/GPIO14 on D1 mini) goes to 2A and 2Y through a 100 ohm resistor to SCLK. A 5 V 3 A PSU feeds the string through a 2 A fuse. MCU, level shifter, drivers and PSU share ground. A 1000 microfarad capacitor sits across the 5 V and ground rails at the string input.</desc>
 
   <defs>
     <style>
@@ -31,7 +31,7 @@
 
   <!-- Header -->
   <text x="40" y="44" class="sans title">LPD8806 6-channel LED string — wiring &amp; power</text>
-  <text x="40" y="68" class="sans subtitle">LOLIN S2 Mini (ESP32-S2) or D1 mini (ESP8266) · 10 × LPD8806, one RGBWYUV 6-in-1 LED each · 5 V / 3 A PSU</text>
+  <text x="40" y="68" class="sans subtitle">LOLIN S2 Mini (ESP32-S2) or D1 mini (ESP8266) · 10 × LPD8806, one RGBWPY 6-in-1 LED each · 5 V / 3 A PSU</text>
 
   <!-- Legend (top right) -->
   <g class="sans wire-label" fill="#334155">
@@ -198,7 +198,7 @@
   <g class="sans">
     <rect x="1220" y="300" width="340" height="340" rx="14" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
     <text x="1238" y="344" class="block-title" fill="#065f46" style="font-size:17px">LPD8806 6-channel LEDs</text>
-    <text x="1238" y="364" class="block-sub" fill="#047857" style="font-size:10.5px">10 drivers · one RGBWYUV 6-in-1 LED per driver</text>
+    <text x="1238" y="364" class="block-sub" fill="#047857" style="font-size:10.5px">10 drivers · one RGBWPY 6-in-1 LED per driver</text>
     <line x1="1236" y1="424" x2="1544" y2="424" stroke="#a7f3d0" stroke-width="1.5"/>
 
     <circle cx="1260" cy="300" r="5.5" fill="#ffffff" stroke="#dc2626" stroke-width="2.5"/>
@@ -212,7 +212,7 @@
     <text x="1236" y="449" class="pin" fill="#1d4ed8">DI · data in</text>
     <text x="1236" y="509" class="pin" fill="#6d28d9">CI · clock in</text>
 
-    <text x="1390" y="521" class="wire-label" fill="#047857" text-anchor="middle" style="font-size:9.5px">OUT1–OUT6 = R G B W Y UV</text>
+    <text x="1390" y="521" class="wire-label" fill="#047857" text-anchor="middle" style="font-size:9.5px">OUT1–OUT6 = R G B W P Y</text>
 
     <!-- driver chain illustration: each LPD8806 drives one 6-channel LED -->
     <g>
@@ -223,8 +223,8 @@
       <circle cx="1266" cy="589" r="2.6" fill="#22c55e"/>
       <circle cx="1274" cy="589" r="2.6" fill="#3b82f6"/>
       <circle cx="1282" cy="589" r="2.6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="0.8"/>
-      <circle cx="1290" cy="589" r="2.6" fill="#f59e0b"/>
-      <circle cx="1298" cy="589" r="2.6" fill="#8b5cf6"/>
+      <circle cx="1290" cy="589" r="2.6" fill="#8b5cf6"/>
+      <circle cx="1298" cy="589" r="2.6" fill="#f59e0b"/>
 
       <path d="M1320 568 L1340 568" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green)"/>
       <rect x="1345" y="532" width="80" height="72" rx="7" fill="#ffffff" stroke="#34d399" stroke-width="1.6"/>
@@ -234,8 +234,8 @@
       <circle cx="1373" cy="589" r="2.6" fill="#22c55e"/>
       <circle cx="1381" cy="589" r="2.6" fill="#3b82f6"/>
       <circle cx="1389" cy="589" r="2.6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="0.8"/>
-      <circle cx="1397" cy="589" r="2.6" fill="#f59e0b"/>
-      <circle cx="1405" cy="589" r="2.6" fill="#8b5cf6"/>
+      <circle cx="1397" cy="589" r="2.6" fill="#8b5cf6"/>
+      <circle cx="1405" cy="589" r="2.6" fill="#f59e0b"/>
 
       <path d="M1427 568 L1447 568" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green)"/>
       <rect x="1452" y="532" width="80" height="72" rx="7" fill="#ffffff" stroke="#34d399" stroke-width="1.6"/>
@@ -245,8 +245,8 @@
       <circle cx="1480" cy="589" r="2.6" fill="#22c55e"/>
       <circle cx="1488" cy="589" r="2.6" fill="#3b82f6"/>
       <circle cx="1496" cy="589" r="2.6" fill="#f1f5f9" stroke="#94a3b8" stroke-width="0.8"/>
-      <circle cx="1504" cy="589" r="2.6" fill="#f59e0b"/>
-      <circle cx="1512" cy="589" r="2.6" fill="#8b5cf6"/>
+      <circle cx="1504" cy="589" r="2.6" fill="#8b5cf6"/>
+      <circle cx="1512" cy="589" r="2.6" fill="#f59e0b"/>
       <text x="1540" y="573" class="sans wire-label" fill="#047857" style="font-size:15px">…</text>
     </g>
     <text x="1390" y="626" class="note" fill="#047857" text-anchor="middle" style="font-size:9.5px">10 drivers · 60 channels · DO/CO → next SDI/SCLK</text>
@@ -284,7 +284,7 @@
       <text x="72" y="574">Check LED polarity/current rating (18 mA).</text>
 
       <circle cx="62" cy="592" r="2.2" fill="#7c3aed"/>
-      <text x="72" y="596">OUT1–OUT6 = R G B W Y UV by default;</text>
+      <text x="72" y="596">OUT1–OUT6 = R G B W P Y by default;</text>
       <text x="72" y="611">set channel_order to match your LEDs.</text>
     </g>
   </g>
@@ -309,13 +309,13 @@
     <circle cx="406" cy="810" r="9" fill="#0f172a"/>
     <text x="406" y="814" class="step-num" text-anchor="middle">3</text>
     <text x="424" y="814" class="step">Power up: first turn-on shows Aurora. Select effect Channel ID to</text>
-    <text x="424" y="830" class="step">cycle R→G→B→W→Y→UV; note which die lights for each step.</text>
+    <text x="424" y="830" class="step">cycle R→G→B→W→P→Y; note which die lights for each step.</text>
 
     <!-- right column -->
     <circle cx="996" cy="726" r="9" fill="#0f172a"/>
     <text x="996" y="730" class="step-num" text-anchor="middle">4</text>
     <text x="1014" y="730" class="step">Wrong die? Rewrite channel_order (OUT1..OUT6 order) and re-flash.</text>
-    <text x="1014" y="746" class="step">UV is faint/invisible: use a phone camera or fluorescent paper.</text>
+    <text x="1014" y="746" class="step">P (purple/UV) is faint: use a phone camera or fluorescent paper.</text>
 
     <circle cx="996" cy="768" r="9" fill="#0f172a"/>
     <text x="996" y="772" class="step-num" text-anchor="middle">5</text>

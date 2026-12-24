@@ -1,4 +1,4 @@
-# Shared configuration for the LPD8806 6-channel LED string.
+# Shared configuration for the LPD8806 6-channel RGBWPY LED string.
 # Included by lpd8806-string-s2mini.yaml and lpd8806-string-d1mini.yaml.
 # Board-specific substitutions, esp32/esp8266 and logger live in those files.
 
@@ -7,11 +7,25 @@ esphome:
   friendly_name: ${friendly_name}
   min_version: 2026.12.0
 
+# The custom driver (lpd8806_hex) is pulled from the private GitHub repo on
+# every build (refresh: always). Add github_username + github_token to secrets.yaml
+# (fine-grained PAT with read-only Contents access to this repo, or classic "repo").
+# For local component development, replace this block with:
+#   external_components:
+#     - source:
+#         type: local
+#         path: components
+#       components: [lpd8806_hex]
 external_components:
   - source:
-      type: local
-      path: components
+      type: git
+      url: https://github.com/ThomasDesloovere/lpd8806-string.git
+      ref: main
+      path: esphome/components
+      username: !secret github_username
+      password: !secret github_token
     components: [lpd8806_hex]
+    refresh: always
 
 api:
   encryption:
@@ -41,14 +55,14 @@ spi:
     clk_pin: ${clock_pin}
 
 # ---------------------------------------------------------------- extra channel sliders
-# Yellow/amber and UV apply to every LED (scaled by the light's master brightness
-# and gamma). Set both to 0% for pure RGBW operation. Effects that drive Y/UV
-# per pixel (Golden Hour, UV Wave, Hex Wave, Channel ID, Ember) override these
-# sliders while they run.
+# Y (yellow/amber, 589 nm) and P (purple/UV, 395 nm) apply to every LED, scaled by
+# the light's master brightness and gamma. Set both to 0% for pure RGBW operation.
+# Effects that drive P/Y per pixel (Golden Hour, UV Wave, Hex Wave, Full Load,
+# Ember, Channel ID) override these sliders while they run.
 number:
   - platform: template
     id: yellow_level
-    name: "Amber Yellow Level"
+    name: "Yellow Amber Level"
     icon: "mdi:invert-colors"
     min_value: 0
     max_value: 100
@@ -60,8 +74,8 @@ number:
     initial_value: 0
 
   - platform: template
-    id: uv_level
-    name: "UV Level"
+    id: purple_level
+    name: "Purple UV Level"
     icon: "mdi:white-balance-sunny"
     min_value: 0
     max_value: 100
@@ -146,7 +160,7 @@ light:
     num_leds: ${num_leds}
     channel_order: ${channel_order}
     yellow_level: yellow_level
-    uv_level: uv_level
+    purple_level: purple_level
     ma_per_channel: ${ma_per_channel}
     idle_ma_per_led: ${idle_ma_per_led}
     max_current_ma: ${max_current_ma}
@@ -164,7 +178,7 @@ light:
     gamma_correct: 2.8
 
     effects:
-      # ---- Native addressable effects (RGBW buffer; global Y/UV sliders add) ---
+      # ---- Native addressable effects (RGBW buffer; global Y/P sliders add) ----
       - addressable_rainbow:
           name: "Rainbow"
           speed: 14
@@ -205,7 +219,7 @@ light:
           twinkle_probability: 5%
           progress_interval: 30ms
 
-      # ---- RGBW custom effects (global Y/UV sliders add on top) ----------------
+      # ---- RGBW custom effects (global Y/P sliders add on top) ----------------
       # Theater Chase: classic 1-in-3 marquee in the active RGBW colour.
       - addressable_lambda:
           name: "Theater Chase"
@@ -287,8 +301,8 @@ light:
               it[i] = ((((i + offset) / stripe) % 2) == 0) ? red : warm_white;
             }
 
-      # ---- 6-channel custom effects (drive Y and UV per pixel) ------------------
-      # Golden Hour: warm amber/yellow waves using the dedicated Y emitter.
+      # ---- 6-channel custom effects (drive Y and P per pixel) ------------------
+      # Golden Hour: warm yellow/amber waves using the dedicated Y emitter.
       - addressable_lambda:
           name: "Golden Hour"
           update_interval: 40ms
@@ -311,7 +325,7 @@ light:
               esphome::lpd8806_hex::set_extra(it, i, y, 0);
             }
 
-      # UV Wave: blacklight curtains on the UV emitter + a faint violet-blue glow.
+      # UV Wave: blacklight curtains on the P (purple/UV) emitter + faint violet glow.
       - addressable_lambda:
           name: "UV Wave"
           update_interval: 33ms
@@ -325,15 +339,15 @@ light:
               const uint32_t pos = static_cast<uint32_t>(i) * 65536u / static_cast<uint32_t>(n);
               const int16_t wave = esphome::light::sin16_c(static_cast<uint16_t>(pos * 2u - t * 12u));
               const int16_t pulse = esphome::light::sin16_c(static_cast<uint16_t>(t * 18u + pos * 3u));
-              uint8_t uv = 0;
+              uint8_t purple = 0;
               if (wave > -12000) {
-                uv = static_cast<uint8_t>((wave + 12000) * 255 / 44767);
+                purple = static_cast<uint8_t>((wave + 12000) * 255 / 44767);
                 const int active = 140 + (((pulse + 32768) * 115) >> 16);   // 140..255 breathing
-                uv = static_cast<uint8_t>((static_cast<uint16_t>(uv) * active) / 255);
+                purple = static_cast<uint8_t>((static_cast<uint16_t>(purple) * active) / 255);
               }
-              const uint8_t glow = uv >> 3;   // 0..31 visible violet-blue glow
+              const uint8_t glow = purple >> 3;   // 0..31 visible violet glow
               it[i] = Color(static_cast<uint8_t>(glow * 2), 0, static_cast<uint8_t>(glow * 2 + (glow >> 1)), 0);
-              esphome::lpd8806_hex::set_extra(it, i, 0, uv);
+              esphome::lpd8806_hex::set_extra(it, i, 0, purple);
             }
 
       # Hex Wave: all six emitters moving in different sine phases for a rich wash.
@@ -357,12 +371,12 @@ light:
               const int16_t wb = esphome::light::sin16_c(static_cast<uint16_t>(pos * 3u + t * 17u + 21845u));
               const int16_t ww = esphome::light::sin16_c(static_cast<uint16_t>(pos * 1u - t * 7u + 32768u));
               const int16_t wy = esphome::light::sin16_c(static_cast<uint16_t>(pos * 2u + t * 5u + 43690u));
-              const int16_t wu = esphome::light::sin16_c(static_cast<uint16_t>(pos * 4u - t * 11u + 54613u));
+              const int16_t wp = esphome::light::sin16_c(static_cast<uint16_t>(pos * 4u - t * 11u + 54613u));
               it[i] = Color(lift(wr), lift(wg), lift(wb), lift(ww));
-              esphome::lpd8806_hex::set_extra(it, i, lift(wy), lift(wu));
+              esphome::lpd8806_hex::set_extra(it, i, lift(wy), lift(wp));
             }
 
-      # Ember: warm rolling flames using R/G/B, amber (Y) and white-hot W glints.
+      # Ember: warm rolling flames using R/G/B, yellow/amber (Y) and white-hot W glints.
       - addressable_lambda:
           name: "Ember"
           update_interval: 45ms
@@ -401,8 +415,9 @@ light:
               esphome::lpd8806_hex::set_extra(it, i, 255, 255);
             }
 
-      # Channel ID: diagnostic cycle R -> G -> B -> W -> Y -> UV (0.9 s on, 0.3 s gap).
-      # Use this to verify channel_order against your LED wiring.
+      # Channel ID: diagnostic cycle R -> G -> B -> W -> P -> Y (0.9 s on, 0.3 s gap).
+      # P = purple/UV (395 nm), Y = yellow/amber (589 nm). Use this to verify
+      # channel_order against your LED wiring (default RGBWPY matches the PCB label).
       - addressable_lambda:
           name: "Channel ID"
           update_interval: 50ms
@@ -416,5 +431,6 @@ light:
             const uint8_t level = ((elapsed % 1200u) < 900u) ? 255 : 0;
             for (int i = 0; i < n; i++) {
               it[i] = Color(slot == 0 ? level : 0, slot == 1 ? level : 0, slot == 2 ? level : 0, slot == 3 ? level : 0);
-              esphome::lpd8806_hex::set_extra(it, i, slot == 4 ? level : 0, slot == 5 ? level : 0);
+              // set_extra(it, index, yellow, purple): slot 4 = P, slot 5 = Y.
+              esphome::lpd8806_hex::set_extra(it, i, slot == 5 ? level : 0, slot == 4 ? level : 0);
             }

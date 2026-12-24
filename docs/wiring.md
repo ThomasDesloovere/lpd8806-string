@@ -2,9 +2,9 @@
 
 This guide covers the target build:
 
-- **10 × LPD8806 drivers** in a chain, each driving **one 6-channel (6-in-1) LED**
-  (assumed RGBWYUV / RGBWA+UV: R, G, B, W, Y/amber, UV). Each LPD8806 uses all
-  six of its outputs (`OUT1..OUT6`) on one LED.
+- **10 × LPD8806 drivers** in a chain, each driving **one RGBWPY 6-channel (6-in-1) LED**:
+  R (red), G (green), B (blue), W (white), **P (purple/UV, ~395 nm)**, **Y (yellow/amber,
+  ~589 nm)**. Each LPD8806 uses all six of its outputs (`OUT1..OUT6`) on one LED.
 - **LOLIN S2 Mini (ESP32-S2)** or **WEMOS/LOLIN D1 mini (ESP8266)** as the MCU.
   Both run the same shared ESPHome configuration; only pins, platform and logger
   differ.
@@ -12,11 +12,11 @@ This guide covers the target build:
   decoupling and a **1000 µF** bulk capacitor at the string input.
 
 > **Part number note:** `LPD88065` did not match any LED driver in distributor
-> searches. This project assumes the **LPD8806**. The six channel names are an
-> assumption too: this firmware calls them R, G, B, W, Y (yellow/amber) and U
-> (UV). If your LED's dies are different, the hardware still has six 7-bit
-> channels; only the labels/semantic use of Y and UV need adjusting. Tell me
-> the actual die list/pinout if it is not RGBWYUV.
+> searches. This project assumes the **LPD8806** with an **RGBWPY** LED, matching
+> the PCB label. P = purple/UV (395 nm class) and Y = yellow/amber (589 nm class),
+> as used by 6-in-1 stage LEDs such as RGBW+P+Y. If your LED's dies use a
+> different naming/wavelengths, only the labels/effects for P and Y would need
+> adjusting — the hardware still has six 7-bit channels.
 
 ![Wiring and power diagram](wiring.svg)
 
@@ -29,7 +29,7 @@ vary — always go by the labels on your LED/driver boards.*
 |---:|---|---|
 | 1 | LOLIN S2 Mini (ESP32-S2) **or** WEMOS/LOLIN D1 mini (ESP8266) | Pick the matching YAML file. Both are 3.3 V logic; **D1 mini = ESP8266, not ESP32**. |
 | 10 | LPD8806 driver boards/ICs | Each drives one 6-channel LED using `OUT1..OUT6`; default 18 mA/channel constant current. |
-| 10 | 6-channel (6-in-1) RGBWYUV / RGBWA+UV LEDs | **Common-anode** LEDs wired to +5 V (verify with the LED datasheet); 6 cathodes to `OUT1..OUT6`. |
+| 10 | RGBWPY 6-channel (6-in-1) LEDs | R/G/B/W/P(purple-UV)/Y(yellow-amber). **Common-anode** LEDs wired to +5 V (verify with the LED/board datasheet); 6 cathodes to `OUT1..OUT6`. |
 | 1 | 74AHCT125 quad buffer (DIP-14 or SOIC-14) | 3.3 V → 5 V level shifter for data and clock. A breakout is fine. |
 | 1 | 5 V / 3 A regulated PSU (15 W) | External supply. See §3 for bigger strings. |
 | 1 | 2 A fuse + holder | On the 5 V feed from the PSU. |
@@ -60,7 +60,7 @@ Change the substitutions if you wire other GPIOs.
   onboard blue LED; don't use it for data/clock.
 - **D1 mini:** D7/GPIO13 and D5/GPIO14 are the ESP8266 hardware SPI pins. The
   YAML uses the hardware SPI bus with those pins. It also sets
-  `restore_from_flash: true` so the light state and Amber/UV sliders survive a
+  `restore_from_flash: true` so the light state and Yellow/Purple sliders survive a
   power cycle.
 - Both boards are **3.3 V logic**; the 74AHCT125 is still needed because the
   LPD8806 runs at 5 V (see §2.3).
@@ -136,10 +136,10 @@ GND, whether the MCU is powered from USB or from the 5 V rail.
   outside the default build.
 - **Typical channel order:** RGB LEDs on LPD8806 strips are normally wired GRB,
   but with discrete 6-in-1 LEDs the order depends entirely on your PCB. The YAML
-  default is `RGBWYU` (OUT1=R, OUT2=G, OUT3=B, OUT4=W, OUT5=Y, OUT6=UV). Verify
+  default is `RGBWPY` (OUT1=R, OUT2=G, OUT3=B, OUT4=W, OUT5=P, OUT6=Y). Verify
   with the **Channel ID** effect and change `channel_order` if needed (see §4).
-- **LED forward voltages:** red and amber/yellow dies are typically ~2.0–2.4 V;
-  green, blue, white and UV are typically ~3.0–3.4 V. With a 5 V rail the LPD8806
+- **LED forward voltages:** red and yellow/amber dies are typically ~2.0–2.4 V;
+  green, blue, white and purple/UV are typically ~3.0–3.4 V. With a 5 V rail the LPD8806
   has enough headroom to sink 18 mA on all of them. Do not exceed 5.5 V on VCC or
   the LED rail in this build. If your LED datasheet specifies a different
   common-anode arrangement or higher LED supply (the LPD8806 can support higher
@@ -153,7 +153,7 @@ GND, whether the MCU is powered from USB or from the 5 V rail.
   output stages. That is roughly 30–50 mW per channel, ~0.2 W per driver when
   all six channels are on. It is normally fine, but give drivers airflow and
   check them after burn-in.
-- **UV caution:** the UV die (usually ~395–405 nm) can be intense at close range.
+- **UV caution:** the P (purple/UV) die (~395 nm) can be intense at close range.
   Do not stare into it; use a diffuser/shield and keep it away from eyes and
   skin during long burn-ins.
 
@@ -186,7 +186,7 @@ GND, whether the MCU is powered from USB or from the 5 V rail.
 | Firmware LED ceiling (`max_current_ma`) | **2000 mA** |
 | Power injection | 1 feed at the string input |
 
-The firmware limiter transforms every frame's corrected RGBW + Y + UV levels
+The firmware limiter transforms every frame's corrected RGBW + P + Y levels
 into 7-bit LPD8806 levels, estimates current as
 `10 × 1 mA + sum(levels) × 18 mA / 127`, and uniformly scales all 60 levels down
 (rounded down) if the estimate would exceed `max_current_ma`. The default full
@@ -251,31 +251,32 @@ LED's dies are wired to those outputs.
 | `G` | Green |
 | `B` | Blue |
 | `W` | White (driven by the light's white channel) |
-| `Y` | Yellow / amber (global `Amber Yellow Level` or per-pixel in effects) |
-| `U` | UV (global `UV Level` or per-pixel in effects) |
+| `P` | Purple / UV, ~395 nm (global `Purple UV Level` or per-pixel in effects) |
+| `Y` | Yellow / amber, ~589 nm (global `Yellow Amber Level` or per-pixel in effects) |
 
-Default: `RGBWYU` = OUT1=R, OUT2=G, OUT3=B, OUT4=W, OUT5=Y, OUT6=UV.
-Examples: `GRBWYU` swaps red and green; `BGRWYU` maps OUT1=B, OUT2=G, OUT3=R.
+Default: **`RGBWPY`** = OUT1=R, OUT2=G, OUT3=B, OUT4=W, OUT5=P, OUT6=Y — matching
+the PCB label order. Examples: `GRBWPY` swaps red and green; `RGBWYP` swaps P and Y.
 
 **How to verify with the built-in Channel ID effect:**
 
-1. Flash with the default `channel_order: RGBWYU`.
+1. Flash with the default `channel_order: RGBWPY`.
 2. Turn the light on and choose **Channel ID**. It repeats a six-slot sequence:
-   each slot is **0.9 s on, 0.3 s gap**, cycling **R → G → B → W → Y → UV**.
+   each slot is **0.9 s on, 0.3 s gap**, cycling **R → G → B → W → P → Y**
+   (slot 5 = P/purple-UV, slot 6 = Y/yellow-amber).
 3. In slot 1 the firmware puts 100 % on the semantic `R` channel, which with
-   `RGBWYU` goes to `OUT1`. If that lights the **red** die, OUT1=R. If it lights
+   `RGBWPY` goes to `OUT1`. If that lights the **red** die, OUT1=R. If it lights
    the **green** die instead, then OUT1=G. In slot 2 the semantic `G` goes to
    `OUT2`; if red lights there, OUT2=R. Continue for all six slots.
 4. Write the resulting OUT1..OUT6 list as `channel_order` and re-flash.
-5. **Seeing UV:** 395–405 nm is faint violet to the eye and may look “off” next
-   to bright emitters. Check with a phone camera (many show violet) or hold a
-   piece of fluorescent/optical-brightener white paper or a white shirt in front
-   of it in a dim room. Avoid looking directly at the UV emitter.
+5. **Seeing P (purple/UV):** 395 nm is faint violet to the eye and may look “off”
+   next to bright emitters. Check with a phone camera (many show violet) or hold
+   a piece of fluorescent/optical-brightener white paper or a white shirt in
+   front of it in a dim room. Avoid looking directly at the UV emitter.
 
-If your LED's sixth die is not UV (or fifth is not amber/yellow), the wiring and
-channel-order test still work, but the labels “UV”/“Amber” and special effects
-like UV Wave/Golden Hour would be driving a different color. Send me the actual
-die list and pinout and I'll rename/adjust them.
+If your PCB's actual order differs from its `RGBWPY` label (for example P and Y
+swapped), just set `channel_order` accordingly. If the LED's dies are not
+RGBWPY at all, send me the real list and I'll rename/adjust the labels and
+effects.
 
 ## 5. Bring-up procedure
 
@@ -303,10 +304,10 @@ die list and pinout and I'll rename/adjust them.
 6. **Channel check:** run **Channel ID** and set `channel_order` as described in
    §4. Do this before judging any colour/white behavior.
 7. **Test the extra channels:** turn on the light, set the white channel/colour
-   as needed, and move **Amber Yellow Level** and **UV Level** from 0 % to 100 %.
-   Each should light its own die on all 10 LEDs; UV is faint (use a camera).
+   as needed, and move **Yellow Amber Level** and **Purple UV Level** from 0 % to 100 %.
+   Each should light its own die on all 10 LEDs; P (UV) is faint (use a camera).
 8. **Test effects:** press Next Effect / Previous Effect through all 15 effects.
-   Golden Hour/Ember should use amber; UV Wave should sweep UV; Hex Wave/Full
+   Golden Hour/Ember should use yellow/amber; UV Wave should sweep P (UV); Hex Wave/Full
    Load should use all six emitters.
 9. **Full-load current check:** select **Full Load** (all six channels 100 %),
    measure current at the PSU and confirm it is near ~1.09 A (and never above
@@ -331,12 +332,12 @@ die list and pinout and I'll rename/adjust them.
 | A die lights in the “wrong” slot | LED cathodes wired differently to OUT1..OUT6 | Rewrite `channel_order` in OUT1..OUT6 order and re-flash. |
 | First driver works, later drivers dark/garbled | Broken `SDO→SDI`/`SCLK0→SCLK1` link, missing ground between boards, data rate too high for wiring, or a driver without decoupling | Check chain links and GND; lower `data_rate` to `1MHz`/`500kHz`; shorten wires; add 10 µF + 100 nF at each driver. |
 | Random flicker on Wi-Fi activity/brightness changes | Power/ground drop, missing/bad bulk cap, thin wires, or 3.3 V logic without level shifting | Verify 1000 µF + 100 nF at input, 10 µF/100 nF per driver, thicker/shorter power wires, 74AHCT125 installed and powered at 5 V. |
-| LED never lights / seems dead, but others work | Open LED cathode/anode solder joint, wrong LED pinout, or (for UV) it is lit but invisible | Check continuity/datasheet pinout; use a phone camera or fluorescent paper for UV. |
+| LED never lights / seems dead, but others work | Open LED cathode/anode solder joint, wrong LED pinout, or (for P/UV) it is lit but invisible | Check continuity/datasheet pinout; use a phone camera or fluorescent paper for P/UV. |
 | LEDs much dimmer than expected | LPD8806 supplies only 18 mA/channel; high-power 6-in-1 LEDs need external drivers; check gamma/brightness and `max_current_ma` | Measure current on Full Load; for high-power LEDs use OMOD=0 external drivers or a different driver board. |
 | Brightness drops automatically on Full Load/full white | The 2000 mA firmware cap is active | Check `Estimated LED Current`; use a larger PSU, update `max_current_ma` with `tools/power_budget.py`, or calibrate `ma_per_channel`. |
 | S2 Mini reboots or logs low-heap warnings | ESP-IDF + Wi-Fi static RAM is 70.4 % used; adding the optional web server or extra components can exhaust heap | Remove optional components; skip `captive_portal`/AP if not needed; check logs for free heap; use the D1 mini (38.9 % static RAM) if headroom matters more than speed/pace. |
-| Amber/UV sliders do nothing while an effect runs | That effect drives Y/UV per pixel (Golden Hour, UV Wave, Hex Wave, Ember, Full Load, Channel ID) | Switch to manual mode / an RGBW effect, or use another effect. |
-| UV Level at 100 % barely visible | UV is mostly outside human vision | Use a phone camera or fluorescent material to confirm; this is normal. |
+| Yellow/Purple sliders do nothing while an effect runs | That effect drives P/Y per pixel (Golden Hour, UV Wave, Hex Wave, Ember, Full Load, Channel ID) | Switch to manual mode / an RGBW effect, or use another effect. |
+| Purple UV Level at 100 % barely visible | 395 nm is mostly outside human vision | Use a phone camera or fluorescent material to confirm; this is normal. |
 | D1 mini forgets sliders/light state after power cycle | `restore_from_flash` disabled or flash write interval | Keep `restore_from_flash: true` in `lpd8806-string-d1mini.yaml`; wait ~10 s after a change before pulling power. |
 | `esphome config` rejects `power_estimation`, `color_correct` or non-MODE0 `spi_mode` | `lpd8806_hex` implements its own six-channel limiter and requires SPI mode 0 | Remove those keys; use `max_current_ma` / `ma_per_channel` and omit `spi_mode` (or `MODE0`). |
 | Compile error: component/platform not found | Missing `external_components` package include or running from the wrong directory | Use the board YAML in `esphome/`; it includes `packages/common.yaml` and points at `components/`. |
@@ -349,12 +350,12 @@ die list and pinout and I'll rename/adjust them.
 - **Buffer:** 10 addressable RGBW pixels (`light.static_led_buffer(..., 4)`), 4
   bytes per LED + 1 effect byte. ESPHome’s `AddressableLight` correction applies
   gamma, master brightness, state and transitions to RGBW.
-- **Y/UV extras:** two `number` entities (0–100 %) are read as logical 0–255
+- **P/Y extras:** two `number` entities (0–100 %) are read as logical 0–255
   levels. `write_state()` runs them through the same `ESPColorCorrection` and
   local brightness as the W channel, so they scale and fade with the light.
-  Custom effects call `set_extra(it, index, y, uv)` to write per-pixel Y/UV;
-  these values are tied to the active effect index and ignored once another
-  effect or manual mode becomes active.
+  Custom effects call `set_extra(it, index, yellow, purple)` to write per-pixel
+  Y and P; these values are tied to the active effect index and ignored once
+  another effect or manual mode becomes active.
 - **Current limiter:** all six 8-bit levels become 7-bit (`(raw * 127 + 127) /
   255`), summed; `estimated_ma = leds * idle_ma_per_led + sum(level7) *
   ma_per_channel / 127`. If `max_current_ma` would be exceeded, every level is
@@ -392,6 +393,7 @@ die list and pinout and I'll rename/adjust them.
 - [WEMOS LOLIN D1 mini](https://www.wemos.cc/en/latest/d1/d1_mini.html):
   ESP8266, CH340 USB-serial, 3.3 V logic, 5 V pin; ESP8266 Arduino hardware SPI
   uses GPIO13 (MOSI) / GPIO14 (SCLK).
-- 6-in-1 LED naming examples: [RGBWYUV LED listing](https://www.aliexpress.com/item/1005002605090921.html),
-  [RGBWA+UV fixture documentation](https://www.blizzardpro.com/products/lb-hex-unplugged),
-  [6-in-1 RGBWAV LED datasheet page](http://www.lumixtar.com/6-bin-1-custom-rgbwav-high-power-led.html).
+- RGBWPY 6-in-1 naming and wavelengths:
+  [SUPERCAN B4206 (RGBW+P+Y; P = 395 nm UV, Y = 589 nm amber)](https://www.supercanlight.com/led-bar-b4205-b4206),
+  [BEAMZ JB60R (Red, Green, Blue, White, Purple, Yellow)](https://stage-one.co.za/product/beamz-jb60r-led-jelly-ball-6x-1w-rgbwpy),
+  [XMLITE BP60 RGBWPY 6-in-1 par](https://xmlitelighting.com/products/par-lights-12-high-brightness-7w-led-beads-rgbwpy-6-in-1-bp60).

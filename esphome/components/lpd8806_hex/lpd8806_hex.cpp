@@ -3,9 +3,9 @@
 namespace esphome::lpd8806_hex {
 
 Lpd8806HexLight::Lpd8806HexLight(uint16_t num_leds) : num_leds_(num_leds) {
-  this->channel_order_ = {CH_R, CH_G, CH_B, CH_W, CH_Y, CH_UV};
+  this->channel_order_ = {CH_R, CH_G, CH_B, CH_W, CH_P, CH_Y};
   this->extra_yellow_.assign(num_leds, 0);
-  this->extra_uv_.assign(num_leds, 0);
+  this->extra_purple_.assign(num_leds, 0);
   this->levels_.assign(static_cast<size_t>(num_leds) * CHANNEL_COUNT, 0);
 
   // LPD8806 needs zero (high-bit-clear) bytes after the payload to reset/latch.
@@ -37,7 +37,7 @@ uint8_t Lpd8806HexLight::number_to_logical_(number::Number *number) const {
 
 void Lpd8806HexLight::update_uniform_levels_() {
   this->uniform_yellow_logical_ = this->number_to_logical_(this->yellow_number_);
-  this->uniform_uv_logical_ = this->number_to_logical_(this->uv_number_);
+  this->uniform_purple_logical_ = this->number_to_logical_(this->purple_number_);
 }
 
 void Lpd8806HexLight::register_number_callbacks_() {
@@ -50,8 +50,8 @@ void Lpd8806HexLight::register_number_callbacks_() {
         this->schedule_show();
     });
   }
-  if (this->uv_number_ != nullptr) {
-    this->uv_number_->add_on_state_callback([this](float) {
+  if (this->purple_number_ != nullptr) {
+    this->purple_number_->add_on_state_callback([this](float) {
       this->update_uniform_levels_();
       if (this->state_parent_ != nullptr)
         this->schedule_show();
@@ -83,7 +83,7 @@ void Lpd8806HexLight::setup() {
 }
 
 void Lpd8806HexLight::dump_config() {
-  static const char CHANNEL_NAMES[CHANNEL_COUNT + 1] = "RGBWYU";
+  static const char CHANNEL_NAMES[CHANNEL_COUNT + 1] = "RGBWPY";
   char order[CHANNEL_COUNT + 1];
   for (uint8_t i = 0; i < CHANNEL_COUNT; i++) {
     order[i] = CHANNEL_NAMES[this->channel_order_[i]];
@@ -106,14 +106,14 @@ void Lpd8806HexLight::dump_config() {
   }
 }
 
-void Lpd8806HexLight::set_extra_channels(int32_t index, uint8_t yellow, uint8_t uv) {
+void Lpd8806HexLight::set_extra_channels(int32_t index, uint8_t yellow, uint8_t purple) {
   if (index < 0 || index >= this->num_leds_ || this->state_parent_ == nullptr)
     return;
   // Tie per-pixel data to the active effect, so switching back to manual mode or
-  // to a native effect (another effect index) uses the global Y/UV levels again.
+  // to a native effect (another effect index) uses the global Y/P levels again.
   this->extras_effect_index_ = this->state_parent_->get_current_effect_index();
   this->extra_yellow_[index] = yellow;
-  this->extra_uv_[index] = uv;
+  this->extra_purple_[index] = purple;
 }
 
 void Lpd8806HexLight::write_state(light::LightState *state) {
@@ -123,19 +123,19 @@ void Lpd8806HexLight::write_state(light::LightState *state) {
   const uint32_t active_effect = state != nullptr ? state->get_current_effect_index() : 0;
   const bool use_effect_extras = this->extras_effect_index_ != 0 && active_effect == this->extras_effect_index_;
 
-  // Pass 1: collect final 0..255 levels from the corrected RGBW buffer plus Y/UV,
+  // Pass 1: collect final 0..255 levels from the corrected RGBW buffer plus P/Y,
   // convert to LPD8806's 7-bit range, and sum all channels for the current model.
   uint32_t level_sum = 0;
   for (uint16_t i = 0; i < this->num_leds_; i++) {
     const Color raw = this->get(i).get_raw();
     const uint8_t yellow_logical = use_effect_extras ? this->extra_yellow_[i] : this->uniform_yellow_logical_;
-    const uint8_t uv_logical = use_effect_extras ? this->extra_uv_[i] : this->uniform_uv_logical_;
+    const uint8_t purple_logical = use_effect_extras ? this->extra_purple_[i] : this->uniform_purple_logical_;
     // RGBW raw values already passed through correction_; apply the same gamma,
-    // master brightness and state to Y/UV.
+    // master brightness and state to P/Y.
+    const uint8_t purple_raw = this->correction_.color_correct_white(purple_logical);
     const uint8_t yellow_raw = this->correction_.color_correct_white(yellow_logical);
-    const uint8_t uv_raw = this->correction_.color_correct_white(uv_logical);
 
-    const uint8_t raw_channels[CHANNEL_COUNT] = {raw.r, raw.g, raw.b, raw.w, yellow_raw, uv_raw};
+    const uint8_t raw_channels[CHANNEL_COUNT] = {raw.r, raw.g, raw.b, raw.w, purple_raw, yellow_raw};
     const size_t base = static_cast<size_t>(i) * CHANNEL_COUNT;
     for (uint8_t ch = 0; ch < CHANNEL_COUNT; ch++) {
       // 8-bit -> 7-bit, rounded to nearest: 0 -> 0, 255 -> 127.

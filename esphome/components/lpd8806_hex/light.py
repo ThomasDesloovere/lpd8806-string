@@ -1,21 +1,22 @@
-"""LPD8806 light platform for strings of 6-channel LEDs (one LED per driver).
+"""LPD8806 light platform for strings of 6-channel LEDs (one RGBWPY LED per driver).
 
 Each LPD8806 has six constant-current outputs (OUT1..OUT6). A normal RGB strip
 uses them as two RGB pixels; here each driver uses all six outputs for one
-6-in-1 LED (default interpretation: R, G, B, W, Y/amber, UV).
+6-in-1 LED labeled RGBWPY: R, G, B, W, P (purple/UV ~395 nm), Y (yellow/amber
+~589 nm).
 
 ESPHome's AddressableLight model has at most four channels (RGBW), so this
 component:
 
   * exposes 10 addressable RGBW pixels to ESPHome/Home Assistant and all
     native addressable effects;
-  * keeps Y and UV as extra channels: two global number entities provide a
-    uniform Y/UV wash, and custom effects can write per-pixel Y/UV levels with
-    the C++ helper ``lpd8806_hex::set_extra(it, index, y, uv)``;
+  * keeps Y and P as extra channels: two global number entities provide a
+    uniform Y/P wash, and custom effects can write per-pixel Y/P levels with
+    the C++ helper ``lpd8806_hex::set_extra(it, index, yellow, purple)``;
   * encodes all six 7-bit channels per LED over SPI in the configured
-    ``channel_order`` (OUT1..OUT6) with LPD8806 latch zero bytes;
+    ``channel_order`` (OUT1..OUT6, default RGBWPY) with LPD8806 latch bytes;
   * enforces its own current cap across all six channels (ESPHome's built-in
-    four-channel power_estimation does not know about Y/UV).
+    four-channel power_estimation does not know about P/Y).
 """
 
 from __future__ import annotations
@@ -36,23 +37,24 @@ Lpd8806HexLight = lpd8806_hex_ns.class_(
 
 CONF_CHANNEL_ORDER = "channel_order"
 CONF_YELLOW_LEVEL = "yellow_level"
-CONF_UV_LEVEL = "uv_level"
+CONF_PURPLE_LEVEL = "purple_level"
 CONF_MA_PER_CHANNEL = "ma_per_channel"
 CONF_IDLE_MA_PER_LED = "idle_ma_per_led"
 CONF_MAX_CURRENT_MA = "max_current_ma"
 
 # Semantic channel codes understood by the C++ side (channel_order_).
-CHANNEL_CODES = {"R": 0, "G": 1, "B": 2, "W": 3, "Y": 4, "U": 5}
+# P = purple/UV (395 nm), Y = yellow/amber (589 nm), matching an RGBWPY LED label.
+CHANNEL_CODES = {"R": 0, "G": 1, "B": 2, "W": 3, "P": 4, "Y": 5}
 
 
 def validate_channel_order(value):
-    """Validate a permutation of RGBWYU (positions = LPD8806 OUT1..OUT6)."""
+    """Validate a permutation of RGBWPY (positions = LPD8806 OUT1..OUT6)."""
     value = cv.string_strict(value).upper()
     if len(value) != 6 or sorted(value) != sorted(CHANNEL_CODES):
         raise cv.Invalid(
-            "channel_order must contain six channels, each of R, G, B, W, Y, U "
-            "exactly once (for example RGBWYU = OUT1:R, OUT2:G, OUT3:B, OUT4:W, "
-            "OUT5:Y/amber, OUT6:UV)"
+            "channel_order must contain six channels, each of R, G, B, W, P, Y "
+            "exactly once (for example RGBWPY = OUT1:R, OUT2:G, OUT3:B, OUT4:W, "
+            "OUT5:P/purple-UV 395 nm, OUT6:Y/yellow-amber 589 nm)"
         )
     return value
 
@@ -79,9 +81,9 @@ CONFIG_SCHEMA = cv.All(
     .extend(
         {
             cv.Required(CONF_NUM_LEDS): cv.positive_not_null_int,
-            cv.Optional(CONF_CHANNEL_ORDER, default="RGBWYU"): validate_channel_order,
+            cv.Optional(CONF_CHANNEL_ORDER, default="RGBWPY"): validate_channel_order,
             cv.Optional(CONF_YELLOW_LEVEL): cv.use_id(number.Number),
-            cv.Optional(CONF_UV_LEVEL): cv.use_id(number.Number),
+            cv.Optional(CONF_PURPLE_LEVEL): cv.use_id(number.Number),
             cv.Optional(CONF_MA_PER_CHANNEL, default=18.0): cv.positive_float,
             cv.Optional(CONF_IDLE_MA_PER_LED, default=1.0): cv.float_range(min=0.0),
             cv.Optional(CONF_MAX_CURRENT_MA): cv.positive_not_null_float,
@@ -114,5 +116,5 @@ async def to_code(config: ConfigType) -> None:
         cg.add(var.set_max_current_ma(config[CONF_MAX_CURRENT_MA]))
     if CONF_YELLOW_LEVEL in config:
         cg.add(var.set_yellow_number(await cg.get_variable(config[CONF_YELLOW_LEVEL])))
-    if CONF_UV_LEVEL in config:
-        cg.add(var.set_uv_number(await cg.get_variable(config[CONF_UV_LEVEL])))
+    if CONF_PURPLE_LEVEL in config:
+        cg.add(var.set_purple_number(await cg.get_variable(config[CONF_PURPLE_LEVEL])))
