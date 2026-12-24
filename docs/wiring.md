@@ -340,7 +340,7 @@ effects.
 | Purple UV Level at 100 % barely visible | 395 nm is mostly outside human vision | Use a phone camera or fluorescent material to confirm; this is normal. |
 | D1 mini forgets sliders/light state after power cycle | `restore_from_flash` disabled or flash write interval | Keep `restore_from_flash: true` in `lpd8806-string-d1mini.yaml`; wait ~10 s after a change before pulling power. |
 | `esphome config` rejects `power_estimation`, `color_correct` or non-MODE0 `spi_mode` | `lpd8806_hex` implements its own six-channel limiter and requires SPI mode 0 | Remove those keys; use `max_current_ma` / `ma_per_channel` and omit `spi_mode` (or `MODE0`). |
-| Compile error: component/platform not found | Missing `external_components` package include or running from the wrong directory | Use the board YAML in `esphome/`; it includes `packages/common.yaml` and points at `components/`. |
+| Compile error: component/platform not found | YAML not using the complete board file, or GitHub unreachable at the clone step | Use the complete `lpd8806-string-s2mini.yaml` / `-d1mini.yaml` from `esphome/`; it pulls `lpd8806_hex` from GitHub via `external_components`. For local driver edits, switch that block to `type: local, path: components` while running from `esphome/`. |
 | OTA update fails | Run from a folder without matching `secrets.yaml`, or API key changed | Run `esphome run lpd8806-string-<board>.yaml` from `esphome/`, same LAN; there is no plaintext web-server OTA. When in doubt, flash over USB. |
 
 ## 7. Design notes, component internals and sources

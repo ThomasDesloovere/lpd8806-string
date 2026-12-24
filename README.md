@@ -149,9 +149,10 @@ APIs and was compiled for both ESP32-S2 (ESP-IDF) and ESP8266 (Arduino).
 
 The repo is **public**: <https://github.com/ThomasDesloovere/lpd8806-string>.
 
-[`esphome/packages/common.yaml`](esphome/packages/common.yaml) does **not** rely on
-a local copy of the driver. It tells ESPHome to clone/pull the public repo and
-load `esphome/components/lpd8806_hex` from it:
+Both board YAML files are **complete, self-contained ESPHome configurations** —
+you do not need to copy `components/`, `packages/` or any other project file.
+The YAML itself tells ESPHome to clone/pull the public repo and load
+`esphome/components/lpd8806_hex` from it:
 
 ```yaml
 external_components:
@@ -176,13 +177,10 @@ AP password and API encryption key.
 
 ### Option A — ESPHome Dashboard (Home Assistant add-on)
 
-You only need the YAML configuration locally; the driver source is fetched from
-GitHub when you build.
-
 1. In the ESPHome Dashboard config directory, create:
-   - `lpd8806-string-s2mini.yaml` **or** `lpd8806-string-d1mini.yaml` (from this
-     repo's `esphome/` folder),
-   - `packages/common.yaml` (from `esphome/packages/common.yaml`),
+   - `lpd8806-string-s2mini.yaml` (**ESP32-S2 S2 Mini**) **or**
+     `lpd8806-string-d1mini.yaml` (**ESP8266 D1 mini**) — one complete file from
+     this repo's `esphome/` folder,
    - `secrets.yaml` (copy `esphome/secrets.example.yaml`): Wi-Fi credentials,
      `api_encryption_key`, fallback password.
 2. Open the board YAML in ESPHome, click **Validate**, then **Install** →
@@ -219,8 +217,8 @@ later builds re-check `main` and recompile if the driver changed. You can also
 delete the cache if you ever need a clean re-pull.
 
 > **Local development only:** if you are editing the driver and want to test it
-> before pushing, replace the `external_components:` block in
-> `esphome/packages/common.yaml` with:
+> before pushing, replace the `external_components:` block in the board YAML
+> with:
 > ```yaml
 > external_components:
 >   - source:
@@ -228,7 +226,8 @@ delete the cache if you ever need a clean re-pull.
 >       path: components
 >     components: [lpd8806_hex]
 > ```
-> Push your driver changes to `main` before switching back to the GitHub source.
+> Run it from this repo's `esphome/` folder (which has `components/`) and push
+> your driver changes to `main` before switching back to the GitHub source.
 > Builds without internet access will fail at the clone step; no credentials are
 > involved (the repo is public).
 
@@ -271,9 +270,10 @@ All user settings are `substitutions:` at the top of the board file:
 | `idle_ma_per_led` | `"1.0"` | `"1.0"` | Idle estimate per LED. |
 | `max_current_ma` | `"2000"` | `"2000"` | LED-only cap across all six channels. |
 
-Shared entities, effects and the component source definition live in
-[`esphome/packages/common.yaml`](esphome/packages/common.yaml). Board files add
-the MCU platform, logger and pins, and include `packages/common.yaml`.
+Each board YAML is a complete configuration: substitutions, MCU platform, logger,
+ESPHome entities, numbers, effects, sensors, buttons and the GitHub
+`external_components` source definition all live in one file. Pick the file for
+your board and edit only its top `substitutions:` block.
 
 ### Channel order — matches RGBWPY, verify with “Channel ID”
 
@@ -400,7 +400,6 @@ lpd8806-string/
 ├── esphome/
 │   ├── lpd8806-string-s2mini.yaml   # LOLIN S2 Mini (ESP32-S2), ESP-IDF
 │   ├── lpd8806-string-d1mini.yaml   # WEMOS/LOLIN D1 mini (ESP8266), Arduino
-│   ├── packages/common.yaml         # shared light, numbers, effects, sensors, buttons
 │   ├── components/lpd8806_hex/      # driver source (pulled from GitHub at build time)
 │   │   ├── __init__.py
 │   │   ├── light.py                 # platform schema + codegen
@@ -488,7 +487,7 @@ Treat the first power-up as bring-up and follow
 - **Public GitHub pull:** the driver is fetched from the public repo over
   anonymous HTTPS on each build; no token is stored in this project. If GitHub
   is unreachable, switch `external_components` to the local `components` path
-  (see the note in `packages/common.yaml`) and rebuild.
+  (see the note in the board YAML) and rebuild.
 - **License:** MIT (see [`LICENSE`](LICENSE)).
 
 ## Sources and further reading

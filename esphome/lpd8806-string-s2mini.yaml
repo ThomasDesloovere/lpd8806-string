@@ -1,9 +1,12 @@
-# LPD8806 6-channel LED string — LOLIN S2 Mini (ESP32-S2) build
+# LPD8806 RGBWPY 6-channel LED string — LOLIN S2 Mini (ESP32-S2) — COMPLETE config
 #
-# 10 x LPD8806 drivers, each driving ONE 6-channel LED labeled RGBWPY
-# (R, G, B, W, P = purple/UV ~395 nm, Y = yellow/amber ~589 nm).
-# Shared entities/effects: packages/common.yaml. Wiring: docs/wiring.md.
-# Default pins: GPIO11 = MOSI/data (S2 Mini default MOSI), GPIO7 = SCLK/clock (default SCK).
+# 10 x LPD8806 drivers, each driving ONE RGBWPY 6-in-1 LED:
+#   R=red, G=green, B=blue, W=white, P=purple/UV (~395 nm), Y=yellow/amber (~589 nm)
+# This single file + secrets.yaml is everything ESPHome needs. The custom driver
+# `lpd8806_hex` is pulled automatically from the public GitHub repo on each build:
+#   https://github.com/ThomasDesloovere/lpd8806-string  (no GitHub token needed)
+# Wiring & bring-up: docs/wiring.md. Default pins: IO11 (GPIO11) = data, IO7 (GPIO7) = clock.
+# Default power: 5 V / 3 A PSU, 2 A fuse, 2000 mA firmware LED cap.
 
 substitutions:
   name: lpd8806-string
@@ -13,12 +16,9 @@ substitutions:
   clock_pin: GPIO7          # S2 Mini IO7  -> 74AHCT125 2A -> first LPD8806 SCLK/CI
   data_rate: 2MHz           # LPD8806 rated to 20 MHz; 2 MHz is robust on wires. Try 1MHz if flaky.
   channel_order: RGBWPY     # OUT1..OUT6 = R,G,B,W,P(purple/UV),Y(yellow/amber). Verify with "Channel ID".
-  ma_per_channel: "18.0"    # LPD8806 datasheet nominal constant current; measure and adjust
+  ma_per_channel: "18.0"    # LPD8806 nominal constant current; measure and adjust
   idle_ma_per_led: "1.0"
   max_current_ma: "2000"    # LED-only ceiling across all 6 channels; 5 V / 3 A PSU covers LEDs + ESP32
-
-packages:
-  common: !include packages/common.yaml
 
 esp32:
   board: lolin_s2_mini
@@ -29,3 +29,433 @@ esp32:
 logger:
   level: INFO
   hardware_uart: USB_CDC   # S2 Mini has native USB-C (GPIO19/20); logs and flashing use USB CDC
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  min_version: 2026.12.0
+
+# The custom driver (lpd8806_hex) is pulled from the public GitHub repo on
+# every build (refresh: always). No GitHub account or token is needed.
+# For local component development, replace this block with:
+#   external_components:
+#     - source:
+#         type: local
+#         path: components
+#       components: [lpd8806_hex]
+external_components:
+  - source:
+      type: git
+      url: https://github.com/ThomasDesloovere/lpd8806-string.git
+      ref: main
+      path: esphome/components
+    components: [lpd8806_hex]
+    refresh: always
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+  reboot_timeout: 0s        # A Wi-Fi/HA outage must not interrupt the light show
+
+ota:
+  - platform: esphome
+    encryption: {}          # Reuses the API encryption key; no plaintext OTA endpoint
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none     # Keep the API responsive for effects and OTA
+  reboot_timeout: 0s
+  ap:
+    ssid: "${name} Fallback"
+    password: !secret fallback_password
+
+captive_portal:
+
+# ---------------------------------------------------------------- SPI bus
+# Write-only clocked interface: MOSI = data, SCLK = clock. No MISO, no CS.
+spi:
+  - id: led_spi
+    mosi_pin: ${data_pin}
+    clk_pin: ${clock_pin}
+
+# ---------------------------------------------------------------- extra channel sliders
+# Y (yellow/amber, 589 nm) and P (purple/UV, 395 nm) apply to every LED, scaled by
+# the light's master brightness and gamma. Set both to 0% for pure RGBW operation.
+# Effects that drive P/Y per pixel (Golden Hour, UV Wave, Hex Wave, Full Load,
+# Ember, Channel ID) override these sliders while they run.
+number:
+  - platform: template
+    id: yellow_level
+    name: "Yellow Amber Level"
+    icon: "mdi:invert-colors"
+    min_value: 0
+    max_value: 100
+    step: 1
+    unit_of_measurement: "%"
+    mode: slider
+    optimistic: true
+    restore_value: true
+    initial_value: 0
+
+  - platform: template
+    id: purple_level
+    name: "Purple UV Level"
+    icon: "mdi:white-balance-sunny"
+    min_value: 0
+    max_value: 100
+    step: 1
+    unit_of_measurement: "%"
+    mode: slider
+    optimistic: true
+    restore_value: true
+    initial_value: 0
+
+# ---------------------------------------------------------------- diagnostics
+sensor:
+  - platform: template
+    id: led_current
+    name: "Estimated LED Current"
+    icon: "mdi:current-dc"
+    unit_of_measurement: "mA"
+    device_class: current
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: 5s
+    lambda: |-
+      return esphome::lpd8806_hex::estimated_current_ma(id(led_strip));
+
+  - platform: template
+    id: led_power
+    name: "Estimated LED Power"
+    icon: "mdi:flash"
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 2
+    update_interval: 5s
+    lambda: |-
+      // LED string only, at a nominal 5.0 V. Does not include the MCU or PSU losses.
+      return esphome::lpd8806_hex::estimated_current_ma(id(led_strip)) * 5.0f / 1000.0f;
+
+  - platform: wifi_signal
+    name: "WiFi Signal"
+    update_interval: 60s
+    entity_category: diagnostic
+
+  - platform: uptime
+    name: "Uptime"
+    update_interval: 60s
+    entity_category: diagnostic
+
+binary_sensor:
+  - platform: status
+    name: "Status"
+
+# ---------------------------------------------------------------- quick controls
+button:
+  - platform: template
+    name: "Next Effect"
+    icon: "mdi:skip-next"
+    on_press:
+      - light.effect.next:
+          id: led_strip
+
+  - platform: template
+    name: "Previous Effect"
+    icon: "mdi:skip-previous"
+    on_press:
+      - light.effect.previous:
+          id: led_strip
+
+  - platform: template
+    name: "All Off"
+    icon: "mdi:lightbulb-off-outline"
+    on_press:
+      - light.turn_off:
+          id: led_strip
+
+# ---------------------------------------------------------------- 10 x 6-channel LEDs
+light:
+  - platform: lpd8806_hex
+    id: led_strip
+    name: "LED String"
+    spi_id: led_spi
+    data_rate: ${data_rate}
+    num_leds: ${num_leds}
+    channel_order: ${channel_order}
+    yellow_level: yellow_level
+    purple_level: purple_level
+    ma_per_channel: ${ma_per_channel}
+    idle_ma_per_led: ${idle_ma_per_led}
+    max_current_ma: ${max_current_ma}
+
+    # First boot: off, with Aurora queued for the first turn-on.
+    # Later boots: restore colour, brightness and effect, but always start OFF.
+    initial_state:
+      state: OFF
+      effect: "Aurora"
+    resume_effect: true
+    restore_state:
+      state: INITIAL
+
+    default_transition_length: 500ms
+    gamma_correct: 2.8
+
+    effects:
+      # ---- Native addressable effects (RGBW buffer; global Y/P sliders add) ----
+      - addressable_rainbow:
+          name: "Rainbow"
+          speed: 14
+          width: 10          # LEDs per full colour wheel; 10 = one cycle across the string
+
+      - addressable_color_wipe:
+          name: "Holiday Wipe"
+          colors:
+            - color: 0xFF0000
+              num_leds: 2
+              gradient: true
+            - color: 0x00FF00
+              num_leds: 2
+              gradient: true
+            - color: 0xFFD700
+              num_leds: 2
+              gradient: true
+            - color: 0x000000
+              num_leds: 1
+              gradient: true
+          add_led_interval: 140ms
+          reverse: false
+
+      - addressable_scan:
+          name: "Scanner"
+          move_interval: 110ms
+          scan_width: 2        # Uses the active RGBW colour
+
+      - addressable_fireworks:
+          name: "Fireworks"
+          update_interval: 40ms
+          spark_probability: 12%
+          use_random_color: true
+          fade_out_rate: 80
+
+      - addressable_random_twinkle:
+          name: "Starfield"
+          twinkle_probability: 5%
+          progress_interval: 30ms
+
+      # ---- RGBW custom effects (global Y/P sliders add on top) ----------------
+      # Theater Chase: classic 1-in-3 marquee in the active RGBW colour.
+      - addressable_lambda:
+          name: "Theater Chase"
+          update_interval: 110ms
+          lambda: |-
+            static int step = 0;
+            if (initial_run) step = 0;
+            for (int i = 0; i < it.size(); i++) {
+              it[i] = (i % 3 == step % 3) ? current_color : Color::BLACK;
+            }
+            step = (step + 1) % 3;
+
+      # Comet: bright head + quadratic fading tail in the active RGBW colour.
+      - addressable_lambda:
+          name: "Comet"
+          update_interval: 33ms
+          lambda: |-
+            const int n = it.size();
+            if (n <= 0) return;
+            static uint32_t start_ms = 0;
+            if (initial_run) start_ms = millis();
+            const uint32_t elapsed = millis() - start_ms;
+            const int tail = std::clamp(n / 2, 3, 12);   // 5 for 10 LEDs
+            const int gap = 3;
+            const int span = n + tail + gap;
+            const int head = static_cast<int>((elapsed / 55u) % static_cast<uint32_t>(span));
+            for (int i = 0; i < n; i++) {
+              int dist = head - i;
+              if (dist < 0) dist += span;
+              if (dist < tail) {
+                const int level = ((tail - dist) * (tail - dist) * 255) / (tail * tail);
+                it[i] = current_color * static_cast<uint8_t>(level);
+              } else {
+                it[i] = Color::BLACK;
+              }
+            }
+
+      # Aurora: slow teal/violet/green curtains with rolling brightness (RGB only).
+      - addressable_lambda:
+          name: "Aurora"
+          update_interval: 40ms
+          lambda: |-
+            const int n = it.size();
+            if (n <= 0) return;
+            static uint32_t start_ms = 0;
+            if (initial_run) start_ms = millis();
+            const uint32_t t = millis() - start_ms;
+            const Color teal(0, 255, 170);
+            const Color violet(120, 0, 255);
+            const Color green(0, 220, 90);
+            for (int i = 0; i < n; i++) {
+              const uint32_t pos = static_cast<uint32_t>(i) * 65536u / static_cast<uint32_t>(n);
+              const int16_t w1 = esphome::light::sin16_c(static_cast<uint16_t>(t * 18u + pos * 2u));
+              const int16_t w2 = esphome::light::sin16_c(static_cast<uint16_t>(t * 43u + pos * 5u + 16384u));
+              const int16_t w3 = esphome::light::sin16_c(static_cast<uint16_t>(t * 29u - pos * 3u + 32768u));
+              Color c = teal.gradient(violet, static_cast<uint8_t>((w1 + 32768) >> 8));
+              if (w3 > 0) {
+                c = c.gradient(green, static_cast<uint8_t>((w3 * 160) >> 15));
+              }
+              const uint8_t level = static_cast<uint8_t>(96 + (((w2 + 32768) * 159) >> 16));
+              it[i] = c * level;
+            }
+
+      # Candy Cane: red / warm-white bands drifting along the string (red + W).
+      - addressable_lambda:
+          name: "Candy Cane"
+          update_interval: 40ms
+          lambda: |-
+            const int n = it.size();
+            if (n <= 0) return;
+            static uint32_t start_ms = 0;
+            if (initial_run) start_ms = millis();
+            const uint32_t t = millis() - start_ms;
+            const int stripe = 2;   // 2 LEDs red, 2 LEDs warm white; 4-LED repeat
+            const int offset = static_cast<int>((t / 220u) % (stripe * 2u));
+            const Color red(255, 0, 0, 0);
+            const Color warm_white(255, 200, 140, 170);
+            for (int i = 0; i < n; i++) {
+              it[i] = ((((i + offset) / stripe) % 2) == 0) ? red : warm_white;
+            }
+
+      # ---- 6-channel custom effects (drive Y and P per pixel) ------------------
+      # Golden Hour: warm yellow/amber waves using the dedicated Y emitter.
+      - addressable_lambda:
+          name: "Golden Hour"
+          update_interval: 40ms
+          lambda: |-
+            const int n = it.size();
+            if (n <= 0) return;
+            static uint32_t start_ms = 0;
+            if (initial_run) start_ms = millis();
+            const uint32_t t = millis() - start_ms;
+            for (int i = 0; i < n; i++) {
+              const uint32_t pos = static_cast<uint32_t>(i) * 65536u / static_cast<uint32_t>(n);
+              const int16_t wave = esphome::light::sin16_c(static_cast<uint16_t>(pos * 2u + t * 9u));
+              const int16_t swell = esphome::light::sin16_c(static_cast<uint16_t>(pos * 3u - t * 5u + 16384u));
+              const uint8_t y = static_cast<uint8_t>(80 + (((wave + 32768) * 175) >> 16));     // 80..254 amber
+              const uint8_t r = static_cast<uint8_t>(140 + (((swell + 32768) * 115) >> 16));  // 140..254
+              const uint8_t g = static_cast<uint8_t>(40 + (((wave + 32768) * 80) >> 16));      // 40..120
+              const uint8_t b = static_cast<uint8_t>(swell > 8000 ? (swell - 8000) * 20 / 24767 : 0);
+              const uint8_t w = static_cast<uint8_t>(wave > 12000 ? (wave - 12000) * 90 / 20767 : 0);
+              it[i] = Color(r, g, b, w);
+              esphome::lpd8806_hex::set_extra(it, i, y, 0);
+            }
+
+      # UV Wave: blacklight curtains on the P (purple/UV) emitter + faint violet glow.
+      - addressable_lambda:
+          name: "UV Wave"
+          update_interval: 33ms
+          lambda: |-
+            const int n = it.size();
+            if (n <= 0) return;
+            static uint32_t start_ms = 0;
+            if (initial_run) start_ms = millis();
+            const uint32_t t = millis() - start_ms;
+            for (int i = 0; i < n; i++) {
+              const uint32_t pos = static_cast<uint32_t>(i) * 65536u / static_cast<uint32_t>(n);
+              const int16_t wave = esphome::light::sin16_c(static_cast<uint16_t>(pos * 2u - t * 12u));
+              const int16_t pulse = esphome::light::sin16_c(static_cast<uint16_t>(t * 18u + pos * 3u));
+              uint8_t purple = 0;
+              if (wave > -12000) {
+                purple = static_cast<uint8_t>((wave + 12000) * 255 / 44767);
+                const int active = 140 + (((pulse + 32768) * 115) >> 16);   // 140..255 breathing
+                purple = static_cast<uint8_t>((static_cast<uint16_t>(purple) * active) / 255);
+              }
+              const uint8_t glow = purple >> 3;   // 0..31 visible violet glow
+              it[i] = Color(static_cast<uint8_t>(glow * 2), 0, static_cast<uint8_t>(glow * 2 + (glow >> 1)), 0);
+              esphome::lpd8806_hex::set_extra(it, i, 0, purple);
+            }
+
+      # Hex Wave: all six emitters moving in different sine phases for a rich wash.
+      - addressable_lambda:
+          name: "Hex Wave"
+          update_interval: 33ms
+          lambda: |-
+            const int n = it.size();
+            if (n <= 0) return;
+            static uint32_t start_ms = 0;
+            if (initial_run) start_ms = millis();
+            const uint32_t t = millis() - start_ms;
+            auto lift = [](int16_t wave) -> uint8_t {
+              const int v = std::clamp(static_cast<int>(wave) - 6000, 0, 26767);
+              return static_cast<uint8_t>(v * 220 / 26767);
+            };
+            for (int i = 0; i < n; i++) {
+              const uint32_t pos = static_cast<uint32_t>(i) * 65536u / static_cast<uint32_t>(n);
+              const int16_t wr = esphome::light::sin16_c(static_cast<uint16_t>(pos * 1u + t * 10u));
+              const int16_t wg = esphome::light::sin16_c(static_cast<uint16_t>(pos * 2u + t * 13u + 10922u));
+              const int16_t wb = esphome::light::sin16_c(static_cast<uint16_t>(pos * 3u + t * 17u + 21845u));
+              const int16_t ww = esphome::light::sin16_c(static_cast<uint16_t>(pos * 1u - t * 7u + 32768u));
+              const int16_t wy = esphome::light::sin16_c(static_cast<uint16_t>(pos * 2u + t * 5u + 43690u));
+              const int16_t wp = esphome::light::sin16_c(static_cast<uint16_t>(pos * 4u - t * 11u + 54613u));
+              it[i] = Color(lift(wr), lift(wg), lift(wb), lift(ww));
+              esphome::lpd8806_hex::set_extra(it, i, lift(wy), lift(wp));
+            }
+
+      # Ember: warm rolling flames using R/G/B, yellow/amber (Y) and white-hot W glints.
+      - addressable_lambda:
+          name: "Ember"
+          update_interval: 45ms
+          lambda: |-
+            const int n = it.size();
+            if (n <= 0) return;
+            static uint32_t start_ms = 0;
+            if (initial_run) start_ms = millis();
+            const uint32_t t = millis() - start_ms;
+            const uint32_t frame = t / 45u;
+            for (int i = 0; i < n; i++) {
+              const uint32_t pos = static_cast<uint32_t>(i) * 65536u / static_cast<uint32_t>(n);
+              const int16_t wave = esphome::light::sin16_c(static_cast<uint16_t>(pos * 3u + t * 6u));
+              const int16_t flick = esphome::light::sin16_c(static_cast<uint16_t>(pos * 9u - t * 23u + 10922u));
+              uint32_t h = frame * 2654435761u + static_cast<uint32_t>(i) * 2246822519u;
+              h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;
+              const int noise = static_cast<int>(h & 0xFFu) - 128;
+              const int heat = std::clamp(176 + (wave / 512) + (flick / 1024) + (noise / 4), 0, 255);
+              const uint8_t red = static_cast<uint8_t>(heat);
+              const uint8_t green = static_cast<uint8_t>(std::clamp((heat - 70) * 4 / 3, 0, 255));
+              const uint8_t blue = static_cast<uint8_t>(std::clamp((heat - 225) * 4, 0, 255));
+              const uint8_t white = static_cast<uint8_t>(std::clamp((heat - 205) * 5, 0, 255));
+              const uint8_t yellow = static_cast<uint8_t>(std::clamp((heat - 120) * 2, 0, 255));
+              it[i] = Color(red, green, blue, white);
+              esphome::lpd8806_hex::set_extra(it, i, yellow, 0);
+            }
+
+      # Full Load: all six emitters at maximum. Use this to measure actual current
+      # and for burn-in testing; the 2000 mA firmware cap still applies.
+      - addressable_lambda:
+          name: "Full Load"
+          update_interval: 100ms
+          lambda: |-
+            for (int i = 0; i < it.size(); i++) {
+              it[i] = Color(255, 255, 255, 255);
+              esphome::lpd8806_hex::set_extra(it, i, 255, 255);
+            }
+
+      # Channel ID: diagnostic cycle R -> G -> B -> W -> P -> Y (0.9 s on, 0.3 s gap).
+      # P = purple/UV (395 nm), Y = yellow/amber (589 nm). Use this to verify
+      # channel_order against your LED wiring (default RGBWPY matches the PCB label).
+      - addressable_lambda:
+          name: "Channel ID"
+          update_interval: 50ms
+          lambda: |-
+            const int n = it.size();
+            if (n <= 0) return;
+            static uint32_t start_ms = 0;
+            if (initial_run) start_ms = millis();
+            const uint32_t elapsed = millis() - start_ms;
+            const uint32_t slot = (elapsed / 1200u) % 6u;
+            const uint8_t level = ((elapsed % 1200u) < 900u) ? 255 : 0;
+            for (int i = 0; i < n; i++) {
+              it[i] = Color(slot == 0 ? level : 0, slot == 1 ? level : 0, slot == 2 ? level : 0, slot == 3 ? level : 0);
+              // set_extra(it, index, yellow, purple): slot 4 = P, slot 5 = Y.
+              esphome::lpd8806_hex::set_extra(it, i, slot == 5 ? level : 0, slot == 4 ? level : 0);
+            }
